@@ -1,5 +1,6 @@
 import cors from '@elysia/cors'
-import { openapi } from '@elysia/openapi'
+import { cron, Patterns } from '@elysia/cron'
+import { fromTypes, openapi } from '@elysia/openapi'
 import { Elysia, setFileTypeDetector, ValidationError } from 'elysia'
 import { fileTypeFromBlob } from 'file-type'
 
@@ -13,6 +14,8 @@ import { subscription } from './modules/subscription'
 import { ApiResponseModel, res } from './types/response'
 import { trustedOrigins } from './utils/cors'
 import { AppError } from './utils/error'
+import { runEmbeddingGenerate } from './worker/embedding'
+import { runRssFetch } from './worker/rss'
 
 setFileTypeDetector(fileTypeFromBlob)
 
@@ -42,18 +45,19 @@ const app = new Elysia()
         },
         paths: await OpenAPI.getPaths(),
       },
+      references: fromTypes(),
     }),
   )
-  // .use(
-  //   cron({
-  //     name: 'article-fetch',
-  //     pattern: Patterns.everyHours(24),
-  //     run() {
-  //       void runRssFetch()
-  //       void runEmbeddingGenerate()
-  //     },
-  //   }),
-  // )
+  .use(
+    cron({
+      name: 'article-fetch',
+      pattern: Patterns.everyHours(24),
+      run() {
+        void runRssFetch()
+        void runEmbeddingGenerate()
+      },
+    }),
+  )
   .use(
     cors({
       origin: trustedOrigins.length > 0 ? trustedOrigins : true,

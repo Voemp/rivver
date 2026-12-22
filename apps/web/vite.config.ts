@@ -27,15 +27,13 @@ export default defineConfig({
     },
     rolldownOptions: {
       output: {
-        manualChunks: (id) => {
-          const match = id.replace(/\\/g, '/').match(/.*\/node_modules\/(?:@([^/]+)\/)?([^/]+)/)
-          if (!match) return
-
-          const packageName = match[1] ? `@${match[1]}/${match[2]}` : match[2]
-
-          if (packageName === 'react' || packageName === 'react-dom') {
-            return 'react-core'
-          }
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-core',
+              test: /[\\/]node_modules[\\/](?:react|react-dom)(?:[\\/]|$)/,
+            },
+          ],
         },
       },
     },

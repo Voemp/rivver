@@ -10,7 +10,6 @@
     "oxlint": {
       "initialization_options": {
         "settings": {
-          "configPath": "oxlint.config.ts",
           "run": "onType",
           "disableNestedConfig": false,
           "fixKind": "safe_fix",
@@ -21,7 +20,6 @@
     "oxfmt": {
       "initialization_options": {
         "settings": {
-          "fmt.configPath": "oxfmt.config.ts",
           "run": "onSave"
         }
       }
@@ -30,7 +28,8 @@
   "languages": {
     "JavaScript": {
       "language_servers": [
-        "typescript-ls",
+        "tsrs-ls",
+        "!typescript-ls",
         "!vtsls",
         "!typescript-language-server",
         "!unocss-language-server",
@@ -45,7 +44,8 @@
     },
     "TypeScript": {
       "language_servers": [
-        "typescript-ls",
+        "tsrs-ls",
+        "!typescript-ls",
         "!vtsls",
         "!typescript-language-server",
         "!unocss-language-server",
@@ -60,7 +60,8 @@
     },
     "TSX": {
       "language_servers": [
-        "typescript-ls",
+        "tsrs-ls",
+        "!typescript-ls",
         "!vtsls",
         "!typescript-language-server",
         "!unocss-language-server",
@@ -74,7 +75,12 @@
       }
     },
     "CSS": {
-      "language_servers": ["tailwindcss-language-server", "!vscode-css-language-server", "..."],
+      "language_servers": [
+        "tailwindcss-language-server",
+        "!unocss-language-server",
+        "!vscode-css-language-server",
+        "..."
+      ],
       "formatter": {
         "language_server": {
           "name": "oxfmt"
