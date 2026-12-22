@@ -1,22 +1,29 @@
 import { fetchAllFeeds } from './fetcher'
 
-let running = false
-
 export async function runRssFetch() {
-  if (running) {
-    console.log('[RSS] previous job still running, skip')
-    return
-  }
-
-  running = true
   console.log('[RSS] fetch start')
+  await fetchAllFeeds()
+  console.log('[RSS] fetch done')
+}
 
+async function runSafely() {
   try {
-    await fetchAllFeeds()
-    console.log('[RSS] fetch done')
+    await runRssFetch()
+    return true
   } catch (err) {
     console.error('[RSS] fetch failed', err)
-  } finally {
-    running = false
+    return false
+  }
+}
+
+if (import.meta.main) {
+  if (process.argv.includes('--cron')) {
+    console.log('[RSS] worker started (schedule: 0 0 * * *)')
+    Bun.cron('0 0 * * *', async () => {
+      await runSafely()
+    })
+  } else {
+    const ok = await runSafely()
+    process.exit(ok ? 0 : 1)
   }
 }

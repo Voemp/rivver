@@ -1,12 +1,22 @@
-import { pipeline } from '@huggingface/transformers'
 import { db } from '@server/db'
 import { article } from '@server/db/schema'
 import { eq, inArray } from 'drizzle-orm'
 
-// 轻量中文模型（35MB）
-const generator = await pipeline('feature-extraction', 'TaylorAI/gte-tiny')
+// 轻量中文模型（35MB），仅在首次生成 embedding 时懒加载，避免构建或启动阶段加载模型
+let generatorPromise: ReturnType<typeof createGenerator> | undefined
+
+async function createGenerator() {
+  const { pipeline } = await import('@huggingface/transformers')
+  return pipeline('feature-extraction', 'TaylorAI/gte-tiny')
+}
+
+function getGenerator() {
+  generatorPromise ??= createGenerator()
+  return generatorPromise
+}
 
 async function processBatch(articleIds: number[]) {
+  const generator = await getGenerator()
   const articles = await db
     .select({
       id: article.id,

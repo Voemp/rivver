@@ -125,7 +125,7 @@ OpenAPI/Swagger UI is served at `/openapi` when the server runs.
 ## Server architecture (`apps/server`)
 
 - **Elysia** app assembled in `src/index.ts`. It `use()`s modules per domain: `profile`, `subscription`, `article`, `feed`, plus `auth` (Better Auth, mounted via `.mount(auth.handler)`).
-- A 24h cron (`@elysia/cron`, `Patterns.everyHours(24)`) runs RSS fetch + embedding generation in the background. Standalone worker entrypoints (`worker/rss`, `worker/embedding`) exist for `bun run worker:*`. In Elysia 2.0 the plugin scope is `@elysia/*` (not the 1.x `@elysiajs/*`).
+- Background jobs are standalone workers: `worker/rss` and `worker/embedding`. Run once with `bun run worker:rss` / `bun run worker:embedding`, or keep running with `bun run worker:rss:cron` / `bun run worker:embedding:cron` (daily via `Bun.cron`). The API server binary no longer bundles cron jobs or embedding dependencies. In Elysia 2.0 the plugin scope is `@elysia/*` (not the 1.x `@elysiajs/*`).
 - **Layering pattern:** `modules/*` = routes/controllers that call `repos/*` for data. `repos/*` are the only place that touches `db` directly — keep repo access there.
 - Each module exports an `Elysia` instance; routes use Elysia inline handlers with `query`/`params`/`body`/`response` schema declarations (TypeBox 1.x via the `typebox` package / `elysia`'s `t`), plus `detail` for OpenAPI tags/security. Route options come **before** the handler (`app.get(path, { opts }, handler)`); unlike 1.x (handler first).
 - Some routes also declare `auth: true` in options (see the `macro` in `modules/auth/service.ts`), which injects `user`/`session` and returns 401 for unauthenticated requests. Not every authenticated route relies on it — check the handler signature.

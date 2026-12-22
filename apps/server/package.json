@@ -5,34 +5,32 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "bun run --watch src/index.ts",
-    "build": "bun build --compile --minify --target bun --outfile ./dist/rivver-server src/index.ts",
+    "build": "bun run build.ts",
     "worker:rss": "bun src/worker/rss/index.ts",
+    "worker:rss:cron": "bun src/worker/rss/index.ts --cron",
     "worker:embedding": "bun src/worker/embedding/index.ts",
+    "worker:embedding:cron": "bun src/worker/embedding/index.ts --cron",
     "db:studio": "drizzle-kit studio",
     "db:push": "drizzle-kit push",
     "db:pull": "drizzle-kit pull"
   },
   "dependencies": {
     "@elysia/cors": "^2.0.0-rc.1",
-    "@elysia/cron": "^2.0.0-rc.0",
     "@elysia/openapi": "^2.0.0-rc.2",
     "@huggingface/transformers": "^4.3.2",
     "@t3-oss/env-core": "^0.13.11",
     "better-auth": "^1.7.31",
     "date-fns": "^4.4.0",
-    "dotenv": "^17.4.2",
-    "drizzle-orm": "^1.0.0-rc.5-ab785fc",
+    "drizzle-orm": "^1.0.0-rc.6",
     "elysia": "^2.0.0-rc.11",
     "file-type": "^22.4.0",
     "p-limit": "^7.3.3",
-    "pg": "^8.23.1",
     "rss-parser": "^3.13.0",
     "typebox": "1.3.31",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
-    "@types/pg": "^8.23.1",
-    "drizzle-kit": "^1.0.0-rc.5-ab785fc"
+    "drizzle-kit": "^1.0.0-rc.6"
   }
 }

@@ -250,15 +250,14 @@ bun run db:pull
 bun run db:studio
 ```
 
-后台任务：
+后台任务（独立 worker，需在 `apps/server` 目录运行）：
 
-- `bun run worker:rss`：抓取 RSS 内容
-- `bun run worker:embedding`：生成文章向量
+- `bun run worker:rss`：抓取一次 RSS 内容
+- `bun run worker:embedding`：生成一次文章向量
+- `bun run worker:rss:cron`：常驻 worker，每天 00:00 抓取 RSS
+- `bun run worker:embedding:cron`：常驻 worker，每天 00:00 生成向量
 
-同时，API 服务自身也会每 24 小时自动触发一次：
-
-- RSS 抓取
-- embedding 生成
+也可以把单次 worker 交给系统 cron / systemd timer / Kubernetes CronJob 调度。API 服务二进制不再内置定时任务。
 
 ## API 概览
 

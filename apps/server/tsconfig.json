@@ -3,7 +3,7 @@
     "target": "ESNext",
     "lib": ["ESNext"],
     "module": "Preserve",
-    "types": ["bun", "pg"],
+    "types": ["bun"],
     "paths": {
       "@server/*": ["./src/*"]
     },

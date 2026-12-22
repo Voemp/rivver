@@ -1,8 +1,7 @@
 import { env } from '@server/config/env'
-import { drizzle } from 'drizzle-orm/node-postgres'
-import { Pool } from 'pg'
+import { drizzle, createPool } from 'drizzle-orm/postgres'
 
 import { relations } from './relations'
 
-const client = new Pool({ connectionString: env.DATABASE_URL })
-export const db = drizzle({ client, relations, jit: true })
+const pool = createPool(env.DATABASE_URL)
+export const db = drizzle({ client: pool, relations, jit: true })
