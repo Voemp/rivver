@@ -1,5 +1,5 @@
 import cors from '@elysia/cors'
-import { fromTypes, openapi } from '@elysia/openapi'
+import { openapi } from '@elysia/openapi'
 import { Elysia, inAotBuild, setFileTypeDetector, ValidationError } from 'elysia'
 import { fileTypeFromBlob } from 'file-type'
 
@@ -42,7 +42,6 @@ export const app = new Elysia()
         },
         paths: await OpenAPI.getPaths(),
       },
-      references: fromTypes(),
     }),
   )
   .use(
