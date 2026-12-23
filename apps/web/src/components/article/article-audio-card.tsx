@@ -1,5 +1,5 @@
-import { Download, Headphones, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Download, Headphones, Pause, Play, Volume2, VolumeX } from '@lucide/solid'
+import { createEffect, createSignal, onSettled } from 'solid-js'
 
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -13,9 +13,7 @@ type ArticleAudioCardProps = {
 const initialVolume = 0.8
 
 const formatTime = (seconds: number) => {
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return '00:00'
-  }
+  if (!Number.isFinite(seconds) || seconds <= 0) return '00:00'
 
   const totalSeconds = Math.floor(seconds)
   const hours = Math.floor(totalSeconds / 3600)
@@ -29,19 +27,17 @@ const formatTime = (seconds: number) => {
   return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
 }
 
-export const ArticleAudioCard = ({ url }: ArticleAudioCardProps) => {
-  const audioRef = useRef<HTMLAudioElement>(null)
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState(0)
-  const [volume, setVolume] = useState(initialVolume)
-  const [isMuted, setIsMuted] = useState(false)
+export function ArticleAudioCard(props: ArticleAudioCardProps) {
+  let audioEl: HTMLAudioElement | undefined
+  const [isPlaying, setIsPlaying] = createSignal(false)
+  const [currentTime, setCurrentTime] = createSignal(0)
+  const [duration, setDuration] = createSignal(0)
+  const [volume, setVolume] = createSignal(initialVolume)
+  const [isMuted, setIsMuted] = createSignal(false)
 
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
+  onSettled(() => {
+    const audio = audioEl
+    if (!audio) return
 
     audio.volume = initialVolume
 
@@ -50,10 +46,15 @@ export const ArticleAudioCard = ({ url }: ArticleAudioCardProps) => {
         setDuration(audio.duration)
       }
     }
-
-    const syncCurrentTime = () => setCurrentTime(audio.currentTime)
-    const onPlay = () => setIsPlaying(true)
-    const onPause = () => setIsPlaying(false)
+    const syncCurrentTime = () => {
+      setCurrentTime(audio.currentTime)
+    }
+    const onPlay = () => {
+      setIsPlaying(true)
+    }
+    const onPause = () => {
+      setIsPlaying(false)
+    }
     const onVolumeChange = () => {
       setVolume(audio.volume)
       setIsMuted(audio.muted || audio.volume === 0)
@@ -74,61 +75,51 @@ export const ArticleAudioCard = ({ url }: ArticleAudioCardProps) => {
       audio.removeEventListener('pause', onPause)
       audio.removeEventListener('volumechange', onVolumeChange)
     }
-  }, [])
+  })
 
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
-
-    if (audio.src !== url) {
+  createEffect(
+    () => props.url,
+    () => {
+      const audio = audioEl
+      if (!audio) return
       audio.pause()
-      audio.src = url
       audio.load()
       setIsPlaying(false)
       setCurrentTime(0)
       setDuration(0)
-    }
-  }, [url])
+    },
+    { defer: true },
+  )
 
-  const canSeek = duration > 0
-  const progressValue = canSeek ? Math.min(currentTime, duration) : 0
-  const volumeValue = isMuted ? 0 : volume
+  const canSeek = () => duration() > 0
+  const progressValue = () => (canSeek() ? Math.min(currentTime(), duration()) : 0)
+  const volumeValue = () => (isMuted() ? 0 : volume())
 
   const togglePlay = () => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
+    const audio = audioEl
+    if (!audio) return
 
     if (audio.paused) {
-      audio.play().catch(() => {
-        // 自动播放被浏览器策略拒绝时静默处理。
-      })
+      void audio.play().catch(() => {})
       return
     }
 
     audio.pause()
   }
 
-  const handleSeek = (value: number | readonly number[]) => {
-    const audio = audioRef.current
-    const nextTime = Math.min(...[value].flat())
-    if (!audio || !Number.isFinite(duration) || duration <= 0) {
-      return
-    }
+  const handleSeek = (value: number[]) => {
+    const audio = audioEl
+    const nextTime = Math.min(...value)
+    if (!audio || !Number.isFinite(duration()) || duration() <= 0) return
 
     audio.currentTime = nextTime
     setCurrentTime(nextTime)
   }
 
-  const handleVolumeChange = (value: number | readonly number[]) => {
-    const audio = audioRef.current
-    const nextVolume = Math.min(...[value].flat())
-    if (!audio) {
-      return
-    }
+  const handleVolumeChange = (value: number[]) => {
+    const audio = audioEl
+    const nextVolume = Math.min(...value)
+    if (!audio) return
 
     audio.muted = false
     audio.volume = nextVolume
@@ -137,92 +128,103 @@ export const ArticleAudioCard = ({ url }: ArticleAudioCardProps) => {
   }
 
   const toggleMute = () => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
-    }
+    const audio = audioEl
+    if (!audio) return
 
     audio.muted = !audio.muted
     setIsMuted(audio.muted)
   }
 
   return (
-    <section className="mx-auto mt-10 max-w-3xl py-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.24em] text-muted-foreground/80 uppercase">
-          <Headphones className="size-4" />
+    <section class="mx-auto mt-10 max-w-3xl py-6">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <div class="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.24em] text-muted-foreground/80 uppercase">
+          <Headphones class="size-4" />
           <span>Audio</span>
         </div>
 
         <Button
-          render={<a href={url} download aria-label="Download audio" title="Download audio" />}
+          render={(buttonProps) => (
+            <a
+              {...buttonProps}
+              href={props.url}
+              download
+              aria-label="Download audio"
+              title="Download audio"
+            />
+          )}
           size="icon-sm"
           variant="outline"
-          className="rounded-full border-border/70 bg-background/80 shadow-none hover:bg-accent/60"
+          class="rounded-full border-border/70 bg-background/80 shadow-none hover:bg-accent/60"
         >
-          <Download className="size-4" />
+          <Download class="size-4" />
         </Button>
       </div>
 
-      <p className="mb-5 max-w-2xl text-sm leading-6 text-muted-foreground">
+      <p class="mb-5 max-w-2xl text-sm leading-6 text-muted-foreground">
         这篇文章提供了音频版本，您可以在此收听。
       </p>
 
-      <audio ref={audioRef} preload="metadata" src={url} className="sr-only">
+      <audio
+        ref={(el) => {
+          audioEl = el
+        }}
+        preload="metadata"
+        src={props.url}
+        class="sr-only"
+      >
         Your browser does not support audio playback.
       </audio>
 
-      <div className="rounded-xl border border-border/70 bg-background/70 p-4 sm:p-5">
-        <div className="flex items-center gap-3">
+      <div class="rounded-xl border border-border/70 bg-background/70 p-4 sm:p-5">
+        <div class="flex items-center gap-3">
           <Button
-            type="button"
             onClick={togglePlay}
             size="icon-lg"
-            className="rounded-full shadow-none transition-transform active:scale-95"
-            aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
+            class="rounded-full shadow-none transition-transform active:scale-95"
+            aria-label={isPlaying() ? 'Pause audio' : 'Play audio'}
           >
-            {isPlaying ? <Pause className="size-4" /> : <Play className="size-4 translate-x-px" />}
+            {isPlaying() ? <Pause class="size-4" /> : <Play class="size-4 translate-x-px" />}
           </Button>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-3">
               <Slider
-                value={[progressValue]}
+                value={[progressValue()]}
                 min={0}
-                max={duration || 100}
+                max={duration() || 100}
                 step={0.1}
                 onValueChange={handleSeek}
-                disabled={!canSeek}
+                disabled={!canSeek()}
                 aria-label="Audio progress"
-                className="flex-1 **:data-[slot=slider-thumb]:border-primary **:data-[slot=slider-thumb]:bg-background **:data-[slot=slider-track]:h-1.5 **:data-[slot=slider-track]:bg-muted/80"
+                class="min-w-0 flex-1"
               />
               <Separator orientation="vertical" />
-              <div className="hidden shrink-0 items-center gap-2 sm:flex sm:w-36">
+              <div class="hidden shrink-0 items-center gap-2 sm:flex sm:w-36">
                 <Button
-                  type="button"
                   onClick={toggleMute}
                   size="icon-sm"
                   variant="ghost"
-                  className="rounded-full text-muted-foreground hover:text-foreground"
-                  aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
+                  class="rounded-full text-muted-foreground hover:text-foreground"
+                  aria-label={isMuted() ? 'Unmute audio' : 'Mute audio'}
                 >
-                  {isMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+                  {isMuted() ? <VolumeX class="size-4" /> : <Volume2 class="size-4" />}
                 </Button>
                 <Slider
-                  value={[volumeValue]}
+                  value={[volumeValue()]}
                   min={0}
                   max={1}
                   step={0.01}
                   onValueChange={handleVolumeChange}
                   aria-label="Audio volume"
-                  className="flex-1 **:data-[slot=slider-thumb]:size-3.5 **:data-[slot=slider-track]:h-1"
+                  class="min-w-0 flex-1"
                 />
               </div>
             </div>
 
-            <div className="mt-2 flex items-center justify-start text-[11px] tracking-[0.12em] text-muted-foreground/90">
+            <div class="mt-2 flex items-center justify-start text-[11px] tracking-[0.12em] text-muted-foreground/90">
               <span>
-                {formatTime(currentTime)} / {formatTime(duration)}
+                {formatTime(currentTime())} / {formatTime(duration())}
               </span>
             </div>
           </div>
@@ -232,23 +234,25 @@ export const ArticleAudioCard = ({ url }: ArticleAudioCardProps) => {
   )
 }
 
-export const ArticleAudioSkeleton = () => (
-  <section className="mx-auto mt-10 max-w-3xl py-6">
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <Skeleton className="h-3 w-24 rounded-none" />
-      <Skeleton className="size-8 rounded-full" />
-    </div>
+export function ArticleAudioSkeleton() {
+  return (
+    <section class="mx-auto mt-10 max-w-3xl py-6">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <Skeleton class="h-3 w-24 rounded-none" />
+        <Skeleton class="size-8 rounded-full" />
+      </div>
 
-    <Skeleton className="mb-5 h-4 w-2/3 rounded-none" />
+      <Skeleton class="mb-5 h-4 w-2/3 rounded-none" />
 
-    <div className="rounded-xl border border-border/70 bg-background/70 p-4 sm:p-5">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-10 rounded-full" />
-        <div className="min-w-0 flex-1 space-y-3">
-          <Skeleton className="h-3 w-full rounded-none" />
-          <Skeleton className="h-3 w-24 rounded-none" />
+      <div class="rounded-xl border border-border/70 bg-background/70 p-4 sm:p-5">
+        <div class="flex items-center gap-3">
+          <Skeleton class="size-10 rounded-full" />
+          <div class="min-w-0 flex-1 space-y-3">
+            <Skeleton class="h-3 w-full rounded-none" />
+            <Skeleton class="h-3 w-24 rounded-none" />
+          </div>
         </div>
       </div>
-    </div>
-  </section>
-)
+    </section>
+  )
+}

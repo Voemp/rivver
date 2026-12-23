@@ -1,12 +1,12 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react'
+import type { JSX } from '@solidjs/web'
+
+import { revalidate } from '@solidjs/router'
+import { createContext, createSignal, onSettled, Show, useContext, type Accessor } from 'solid-js'
 
 import { authClient } from '@/api/auth-client'
 
 type AuthDialogMode = 'sign-in' | 'sign-up'
 
-// better-auth 未配置 $InferServerPlugin 时 getSession 泛型推导为 any，这里
-// 从实际响应结构显式声明 user 字段，使用方拿到精确类型
 type AuthUser = {
   id: string
   name: string
@@ -18,12 +18,14 @@ type AuthUser = {
   updatedAt: Date
 }
 
+export type AuthSession = { user: AuthUser }
+
 export type AuthContextValue = {
-  session: AuthSession | null
-  isAuthed: boolean
-  isPending: boolean
-  authDialogOpen: boolean
-  authDialogMode: AuthDialogMode
+  session: Accessor<AuthSession | null>
+  isAuthed: Accessor<boolean>
+  isPending: Accessor<boolean>
+  authDialogOpen: Accessor<boolean>
+  authDialogMode: Accessor<AuthDialogMode>
   openAuthDialog: (mode?: AuthDialogMode) => void
   closeAuthDialog: () => void
   signOut: () => Promise<void>
@@ -31,83 +33,67 @@ export type AuthContextValue = {
   ensureAuthed: () => boolean
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null)
+const AuthContext = createContext<AuthContextValue>()
 
-export type AuthSession = { user: AuthUser }
+export function AuthProvider(props: { children: JSX.Element }) {
+  const [session, setSession] = createSignal<AuthSession | null>(null)
+  const [isPending, setIsPending] = createSignal(true)
+  const [ready, setReady] = createSignal(false)
+  const [authDialogOpen, setAuthDialogOpen] = createSignal(false)
+  const [authDialogMode, setAuthDialogMode] = createSignal<AuthDialogMode>('sign-in')
 
-export const AUTH_SESSION_QUERY_KEY = ['auth', 'session'] as const
+  const loadSession = async () => {
+    try {
+      const response = await authClient.getSession()
+      const data = response.data
+      setSession(data?.user ? { user: data.user as AuthUser } : null)
+    } catch {
+      setSession(null)
+    } finally {
+      setIsPending(false)
+    }
+  }
 
-export const sessionQueryOptions = queryOptions({
-  queryKey: AUTH_SESSION_QUERY_KEY,
-  queryFn: async (): Promise<AuthSession | null> => {
-    const response = await authClient.getSession()
-    const data = response.data
-    if (!data?.user) return null
-    return { user: data.user as AuthUser }
-  },
-})
+  onSettled(() => {
+    void loadSession().finally(() => setReady(true))
+  })
 
-type AuthProviderProps = {
-  children: ReactNode
-}
-
-export const AuthProvider = ({ children }: AuthProviderProps) => {
-  const queryClient = useQueryClient()
-  const [authDialogOpen, setAuthDialogOpen] = useState(false)
-  const [authDialogMode, setAuthDialogMode] = useState<AuthDialogMode>('sign-in')
-
-  const sessionQuery = useQuery(sessionQueryOptions)
-
-  const signOutMutation = useMutation({
-    mutationFn: async () => {
+  const value: AuthContextValue = {
+    session,
+    isAuthed: () => session() !== null,
+    isPending,
+    authDialogOpen,
+    authDialogMode,
+    openAuthDialog: (mode = 'sign-in') => {
+      setAuthDialogMode(mode)
+      setAuthDialogOpen(true)
+    },
+    closeAuthDialog: () => setAuthDialogOpen(false),
+    signOut: async () => {
       const response = await authClient.signOut()
       if (response.error) {
         throw new Error(response.error.message || '退出登录失败')
       }
-      return response.data
+      setSession(null)
+      revalidate()
     },
-    onSuccess: () => {
-      queryClient.clear()
+    refreshSession: async () => {
+      setIsPending(true)
+      await loadSession()
     },
-  })
-
-  const value = useMemo<AuthContextValue>(
-    () => ({
-      session: sessionQuery.data ?? null,
-      isAuthed: !!sessionQuery.data,
-      isPending: sessionQuery.isPending,
-      authDialogOpen,
-      authDialogMode,
-      openAuthDialog: (mode = 'sign-in') => {
-        setAuthDialogMode(mode)
-        setAuthDialogOpen(true)
-      },
-      closeAuthDialog: () => setAuthDialogOpen(false),
-      signOut: async () => {
-        await signOutMutation.mutateAsync()
-      },
-      refreshSession: async () => {
-        await sessionQuery.refetch()
-      },
-      ensureAuthed: () => {
-        if (sessionQuery.data) {
-          return true
-        }
-        setAuthDialogMode('sign-in')
-        setAuthDialogOpen(true)
-        return false
-      },
-    }),
-    [authDialogMode, authDialogOpen, sessionQuery, signOutMutation],
-  )
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export const useAuth = () => {
-  const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider')
+    ensureAuthed: () => {
+      if (session()) return true
+      setAuthDialogMode('sign-in')
+      setAuthDialogOpen(true)
+      return false
+    },
   }
-  return context
+
+  return (
+    <Show when={ready()}>
+      <AuthContext value={value}>{props.children}</AuthContext>
+    </Show>
+  )
 }
+
+export const useAuth = () => useContext(AuthContext)

@@ -1,9 +1,6 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation } from '@tanstack/react-query'
-import { Eye, EyeOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
-import { toast } from 'sonner'
+import { Eye, EyeOff } from '@lucide/solid'
+import { revalidate } from '@solidjs/router'
+import { createEffect, createSignal, Show } from 'solid-js'
 import { z } from 'zod'
 
 import { authClient } from '@/api/auth-client'
@@ -16,205 +13,240 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '@/components/ui/input-group.tsx'
-import { Label } from '@/components/ui/label.tsx'
 import { Spinner } from '@/components/ui/spinner.tsx'
+import { toast } from '@/components/ui/toast'
 import { useAuth } from '@/hooks/use-auth'
 
 const authSchema = z.object({
   name: z.string().min(2, '昵称至少 2 位').optional().or(z.literal('')),
   email: z.email('请输入正确的邮箱'),
   password: z.string().min(6, '密码至少 6 位'),
-  rememberMe: z.boolean().default(false).optional(),
+  rememberMe: z.boolean().optional(),
 })
 
-type AuthFormValues = z.infer<typeof authSchema>
+type FieldErrors = {
+  name?: string
+  email?: string
+  password?: string
+}
 
 type AuthDialogProps = {
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
-export function AuthDialog({ open, onOpenChange }: AuthDialogProps = {}) {
-  const { authDialogMode, authDialogOpen, closeAuthDialog, openAuthDialog, refreshSession } =
-    useAuth()
-  const [showPassword, setShowPassword] = useState(false)
-  const isSignIn = authDialogMode === 'sign-in'
+export function AuthDialog(props: AuthDialogProps) {
+  const auth = useAuth()
+  const [showPassword, setShowPassword] = createSignal(false)
+  const [name, setName] = createSignal('')
+  const [email, setEmail] = createSignal('')
+  const [password, setPassword] = createSignal('')
+  const [rememberMe, setRememberMe] = createSignal(false)
+  const [errors, setErrors] = createSignal<FieldErrors>({})
+  const [pending, setPending] = createSignal(false)
 
-  const isControlled = open !== undefined
-  const isOpen = isControlled ? open : authDialogOpen
+  const isSignIn = () => auth.authDialogMode() === 'sign-in'
+  const isOpen = () => (props.open !== undefined ? props.open : auth.authDialogOpen())
+
   const handleOpenChange = (nextOpen: boolean) => {
-    if (onOpenChange) {
-      onOpenChange(nextOpen)
+    if (props.onOpenChange) {
+      props.onOpenChange(nextOpen)
     } else if (!nextOpen) {
-      closeAuthDialog()
+      auth.closeAuthDialog()
     }
   }
 
-  const form = useForm<AuthFormValues>({
-    resolver: zodResolver(authSchema),
-    defaultValues: { name: '', email: '', password: '', rememberMe: false },
-  })
+  createEffect(
+    () => isOpen(),
+    (open) => {
+      if (!open) {
+        setName('')
+        setEmail('')
+        setPassword('')
+        setRememberMe(false)
+        setErrors({})
+        setShowPassword(false)
+      }
+    },
+  )
 
-  useEffect(() => {
-    if (!isOpen) form.reset()
-    form.clearErrors()
-  }, [authDialogMode, isOpen, form])
+  createEffect(
+    () => auth.authDialogMode(),
+    () => {
+      setErrors({})
+    },
+  )
 
-  const { mutate, isPending } = useMutation({
-    mutationFn: async (values: AuthFormValues) => {
-      const { data, error } = isSignIn
+  const handleSubmit = async () => {
+    const parsed = authSchema.safeParse({
+      name: name(),
+      email: email(),
+      password: password(),
+      rememberMe: rememberMe(),
+    })
+
+    if (!parsed.success) {
+      const nextErrors: FieldErrors = {}
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0]
+        if (key === 'name' || key === 'email' || key === 'password') {
+          nextErrors[key] = issue.message
+        }
+      }
+      setErrors(nextErrors)
+      return
+    }
+
+    setErrors({})
+    setPending(true)
+    try {
+      const response = isSignIn()
         ? await authClient.signIn.email({
-            email: values.email,
-            password: values.password,
-            rememberMe: values.rememberMe,
+            email: parsed.data.email,
+            password: parsed.data.password,
+            rememberMe: parsed.data.rememberMe,
           })
         : await authClient.signUp.email({
-            email: values.email,
-            password: values.password,
-            name: values.name ?? '',
+            email: parsed.data.email,
+            password: parsed.data.password,
+            name: parsed.data.name ?? '',
           })
 
-      if (error) throw new Error(error.message)
-      return data
-    },
-    onSuccess: async () => {
-      await refreshSession()
-      toast.success(isSignIn ? '欢迎回来' : '账号创建成功')
-      if (onOpenChange) {
-        onOpenChange(false)
+      if (response.error) {
+        throw new Error(response.error.message || '操作失败')
       }
-      closeAuthDialog()
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
+
+      await auth.refreshSession()
+      revalidate()
+      toast.success(isSignIn() ? '欢迎回来' : '账号创建成功')
+      handleOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '操作失败')
+    } finally {
+      setPending(false)
+    }
+  }
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="overflow-hidden p-0 sm:max-w-100">
-        <div className="p-8">
-          <DialogHeader className="mb-6">
-            <DialogTitle className="text-2xl font-bold tracking-tight">
-              {isSignIn ? '登录 Rivver' : '创建账号'}
+    <Dialog open={isOpen()} onOpenChange={handleOpenChange}>
+      <DialogContent class="overflow-hidden p-0 sm:max-w-100">
+        <div class="p-8">
+          <DialogHeader class="mb-6">
+            <DialogTitle class="text-2xl font-bold tracking-tight">
+              {isSignIn() ? '登录 Rivver' : '创建账号'}
             </DialogTitle>
-            <DialogDescription className="text-sm">
-              {isSignIn ? '登录后可执行收藏与转发' : '注册后可同步订阅与阅读行为'}
+            <DialogDescription class="text-sm">
+              {isSignIn() ? '登录后可执行收藏与转发' : '注册后可同步订阅与阅读行为'}
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={form.handleSubmit((v) => mutate(v))}>
-            <FieldGroup>
-              {!isSignIn && (
-                <Controller
-                  name="name"
-                  control={form.control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor="name">用户名</FieldLabel>
-                      <Input {...field} placeholder="John" aria-invalid={fieldState.invalid} />
-                      {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                    </Field>
-                  )}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleSubmit()
+            }}
+          >
+            <FieldGroup class="grid gap-4">
+              <Show when={!isSignIn()}>
+                <Field invalid={!!errors().name} class="grid gap-2">
+                  <FieldLabel for="name">用户名</FieldLabel>
+                  <Input
+                    id="name"
+                    placeholder="John"
+                    value={name()}
+                    onValueChange={(value) => {
+                      setName(value)
+                    }}
+                    aria-invalid={errors().name ? 'true' : undefined}
+                  />
+                  <Show when={errors().name}>
+                    {(message) => <p class="text-xs text-destructive">{message()}</p>}
+                  </Show>
+                </Field>
+              </Show>
+
+              <Field invalid={!!errors().email} class="grid gap-2">
+                <FieldLabel for="email">邮箱</FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email()}
+                  onValueChange={(value) => {
+                    setEmail(value)
+                  }}
+                  aria-invalid={errors().email ? 'true' : undefined}
                 />
-              )}
+                <Show when={errors().email}>
+                  {(message) => <p class="text-xs text-destructive">{message()}</p>}
+                </Show>
+              </Field>
 
-              <Controller
-                name="email"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="email">邮箱</FieldLabel>
-                    <Input
-                      {...field}
-                      type="email"
-                      placeholder="name@example.com"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                  </Field>
-                )}
-              />
+              <Field invalid={!!errors().password} class="grid gap-2">
+                <FieldLabel for="password">密码</FieldLabel>
+                <div class="relative">
+                  <Input
+                    id="password"
+                    type={showPassword() ? 'text' : 'password'}
+                    placeholder="password"
+                    value={password()}
+                    onValueChange={(value) => {
+                      setPassword(value)
+                    }}
+                    aria-invalid={errors().password ? 'true' : undefined}
+                    class="pr-10"
+                  />
+                  <button
+                    type="button"
+                    class="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    aria-label="显示/隐藏密码"
+                    title="显示/隐藏密码"
+                    onClick={() => setShowPassword(!showPassword())}
+                  >
+                    {showPassword() ? <EyeOff class="size-4" /> : <Eye class="size-4" />}
+                  </button>
+                </div>
+                <Show when={errors().password}>
+                  {(message) => <p class="text-xs text-destructive">{message()}</p>}
+                </Show>
+              </Field>
 
-              <Controller
-                name="password"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="password">密码</FieldLabel>
-                    <InputGroup>
-                      <InputGroupInput
-                        {...field}
-                        id="inline-end-input"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="password"
-                        aria-invalid={fieldState.invalid}
-                      />
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupButton
-                          type="button"
-                          aria-label="ShowPassword"
-                          title="显示/隐藏密码"
-                          size="icon-xs"
-                          onClick={() => setShowPassword(!showPassword)}
-                        >
-                          {showPassword ? <EyeOff /> : <Eye />}
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    </InputGroup>
-                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                  </Field>
-                )}
-              />
+              <Show when={isSignIn()}>
+                <div class="flex items-center space-x-2">
+                  <Checkbox
+                    id="rememberMe"
+                    checked={rememberMe()}
+                    onCheckedChange={(checked) => {
+                      setRememberMe(checked === true)
+                    }}
+                  />
+                  <span
+                    class="cursor-pointer text-sm leading-none font-medium select-none"
+                    onClick={() => setRememberMe(!rememberMe())}
+                  >
+                    记住我
+                  </span>
+                </div>
+              </Show>
 
-              {isSignIn && (
-                <Controller
-                  name="rememberMe"
-                  control={form.control}
-                  render={({ field }) => (
-                    <div className="flex items-center space-x-2">
-                      <Checkbox
-                        id="rememberMe"
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                      <Label
-                        htmlFor="rememberMe"
-                        className="cursor-pointer text-sm leading-none font-medium select-none"
-                      >
-                        记住我
-                      </Label>
-                    </div>
-                  )}
-                />
-              )}
-
-              <Button
-                type="submit"
-                className="h-11 w-full text-base font-medium"
-                disabled={isPending}
-              >
-                {isPending && <Spinner data-icon="inline-start" />}
-                {isSignIn ? (isPending ? '登录中' : '登录') : isPending ? '注册中' : '注册'}
+              <Button type="submit" class="h-11 w-full text-base font-medium" disabled={pending()}>
+                {pending() ? <Spinner /> : null}
+                {isSignIn() ? (pending() ? '登录中' : '登录') : pending() ? '注册中' : '注册'}
               </Button>
             </FieldGroup>
           </form>
 
-          <div className="mt-8 border-t pt-6 text-center text-sm text-muted-foreground">
-            {isSignIn ? '还没有账号? ' : '已有账号? '}
-            <Button
-              variant="link"
-              onClick={() => openAuthDialog(isSignIn ? 'sign-up' : 'sign-in')}
-              className="pl-1"
+          <div class="mt-8 border-t pt-6 text-center text-sm text-muted-foreground">
+            {isSignIn() ? '还没有账号? ' : '已有账号? '}
+            <button
+              type="button"
+              class="cursor-pointer pl-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+              onClick={() => auth.openAuthDialog(isSignIn() ? 'sign-up' : 'sign-in')}
             >
-              {isSignIn ? '立即注册' : '点击登录'}
-            </Button>
+              {isSignIn() ? '立即注册' : '点击登录'}
+            </button>
           </div>
         </div>
       </DialogContent>

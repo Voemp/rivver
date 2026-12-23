@@ -1,8 +1,9 @@
-import { ExternalLink, Heart, Share2 } from 'lucide-react'
+import { ExternalLink, Heart, Share2 } from '@lucide/solid'
+import { dynamicComponent, For } from 'solid-js'
 
 import type { IconType } from '@/types/icon.ts'
 
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,91 +34,84 @@ type ArticleActionButtonsProps = {
   direction?: 'row' | 'column'
   dropdownSide?: 'top' | 'right' | 'bottom' | 'left'
   dropdownAlign?: 'start' | 'center' | 'end'
-  className?: string
+  class?: string
 }
 
-export const ArticleActionButtons = ({
-  favorited = false,
-  originalLink,
-  sharePending,
-  sharePlatforms,
-  onFavorite,
-  onShare,
-  direction = 'column',
-  dropdownSide = 'top',
-  dropdownAlign = 'end',
-  className,
-}: ArticleActionButtonsProps) => {
-  const buttonClassName =
-    'h-10 w-10 rounded-full border-border/70 bg-background/80 shadow-none hover:bg-accent/50 supports-[backdrop-filter]:bg-background/65'
+const buttonClassName =
+  'h-10 w-10 rounded-full border-border/70 bg-background/80 shadow-none hover:bg-accent/50 supports-[backdrop-filter]:bg-background/65'
+
+export function ArticleActionButtons(props: ArticleActionButtonsProps) {
+  const favorited = () => props.favorited ?? false
 
   return (
     <div
-      className={cn(
+      class={cn(
         'flex gap-4',
-        direction === 'column' ? 'flex-col items-start' : 'items-center',
-        className,
+        props.direction === 'column' ? 'flex-col items-start' : 'items-center',
+        props.class,
       )}
     >
       <Button
         size="icon-lg"
         variant="outline"
-        className={buttonClassName}
-        onClick={onFavorite}
-        aria-label={favorited ? '已收藏' : '收藏'}
-        title={favorited ? '已收藏' : '收藏'}
+        class={buttonClassName}
+        onClick={() => props.onFavorite()}
+        aria-label={favorited() ? '已收藏' : '收藏'}
+        title={favorited() ? '已收藏' : '收藏'}
       >
-        <Heart className="size-4" fill={favorited ? 'currentColor' : 'none'} />
+        <Heart class="size-4" fill={favorited() ? 'currentColor' : 'none'} />
       </Button>
 
       <Button
         size="icon-lg"
         variant="outline"
-        className={buttonClassName}
-        disabled={!originalLink}
+        class={buttonClassName}
+        disabled={!props.originalLink}
         onClick={() => {
-          if (!originalLink) return
-          window.open(originalLink, '_blank', 'noopener,noreferrer')
+          if (!props.originalLink) return
+          window.open(props.originalLink, '_blank', 'noopener,noreferrer')
         }}
         aria-label="阅读原文"
-        title={originalLink ? '阅读原文' : '暂无原文链接'}
+        title={props.originalLink ? '阅读原文' : '暂无原文链接'}
       >
-        <ExternalLink className="size-4" />
+        <ExternalLink class="size-4" />
       </Button>
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={
-            <Button
-              size="icon-lg"
-              variant="outline"
-              className={buttonClassName}
-              disabled={sharePending}
-              aria-label="分享"
-              title="分享"
-            >
-              <Share2 className="size-4" />
-            </Button>
-          }
-        ></DropdownMenuTrigger>
+          class={buttonVariants({
+            size: 'icon-lg',
+            variant: 'outline',
+            className: buttonClassName,
+          })}
+          disabled={props.sharePending}
+          aria-label="分享"
+          title="分享"
+        >
+          <Share2 class="size-4" />
+        </DropdownMenuTrigger>
         <DropdownMenuContent
-          side={dropdownSide}
-          align={dropdownAlign}
-          className="w-56 rounded-xl border-border/70 p-2 shadow-sm"
+          side={props.dropdownSide ?? 'top'}
+          align={props.dropdownAlign ?? 'end'}
+          class="w-56 rounded-xl border-border/70 p-2 shadow-sm"
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel>分享菜单</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {sharePlatforms.map(({ key, label, icon: Icon }) => (
-              <DropdownMenuItem
-                key={key}
-                onClick={() => onShare(key)}
-                className="cursor-pointer rounded-sm py-2.5"
-              >
-                <Icon className="size-4" />
-                {label}
-              </DropdownMenuItem>
-            ))}
+            <For each={props.sharePlatforms}>
+              {(item) => {
+                const PlatformIcon = dynamicComponent(() => item.icon)
+                return (
+                  <DropdownMenuItem
+                    onSelect={() => props.onShare(item.key)}
+                    class="cursor-pointer rounded-xl py-2.5"
+                  >
+                    <PlatformIcon class="size-4" />
+                    {item.label}
+                  </DropdownMenuItem>
+                )
+              }}
+            </For>
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -125,10 +119,12 @@ export const ArticleActionButtons = ({
   )
 }
 
-export const ArticleActionsSkeleton = () => (
-  <div className="flex flex-col items-start gap-4 pt-6">
-    <Skeleton className="size-10 rounded-full" />
-    <Skeleton className="size-10 rounded-full" />
-    <Skeleton className="size-10 rounded-full" />
-  </div>
-)
+export function ArticleActionsSkeleton() {
+  return (
+    <div class="flex flex-col items-start gap-4 pt-6">
+      <Skeleton class="size-10 rounded-full" />
+      <Skeleton class="size-10 rounded-full" />
+      <Skeleton class="size-10 rounded-full" />
+    </div>
+  )
+}

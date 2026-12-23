@@ -13,18 +13,15 @@ type HomeArticleCardProps = {
   reverse?: boolean
 }
 
-export const HomeArticleCard = ({ article, variant, reverse = false }: HomeArticleCardProps) => {
-  if (variant === 'feature') {
-    return <VerticalCard article={article} />
-  }
-
-  if (variant === 'stack') {
-    return <VerticalCard article={article} dense />
-  }
-
-  if (variant === 'aside') {
-    return <AsideCard article={article} />
-  }
-
-  return <FlowCard article={article} reverse={reverse} />
+export function HomeArticleCard(props: HomeArticleCardProps) {
+  return (
+    <>
+      {props.variant === 'feature' ? <VerticalCard article={props.article} /> : null}
+      {props.variant === 'stack' ? <VerticalCard article={props.article} dense /> : null}
+      {props.variant === 'aside' ? <AsideCard article={props.article} /> : null}
+      {props.variant === 'flow' ? (
+        <FlowCard article={props.article} reverse={props.reverse} />
+      ) : null}
+    </>
+  )
 }

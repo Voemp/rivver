@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { query, revalidate } from '@solidjs/router'
 
 import type { ContentType } from '@/types/content'
 
@@ -27,47 +27,31 @@ export const fetchRecommendationList = async (
     'Failed to load recommendations',
   )
 
-export const articlesInfiniteOptions = (
-  isAuthed: boolean,
-  pageSize: number,
-  contentType?: ContentType,
-) =>
-  infiniteQueryOptions({
-    queryKey: [
-      'article',
-      isAuthed ? 'recommendation' : 'popular',
-      'infinite',
-      pageSize,
-      contentType ?? 'all',
-    ] as const,
-    queryFn: ({ pageParam }) =>
-      isAuthed
-        ? fetchRecommendationList(pageParam, pageSize, contentType)
-        : fetchPopularList(pageParam, pageSize, contentType),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, pages) => {
-      return lastPage.length < pageSize ? undefined : pages.length * pageSize
-    },
-    staleTime: Infinity,
-  })
+export const popularArticlesQuery = query(
+  (offset: number, limit: number, contentType?: ContentType) =>
+    fetchPopularList(offset, limit, contentType),
+  'article:popular',
+)
 
-export const favoritesQueryOptions = (offset = 0, limit = 50) =>
-  queryOptions({
-    queryKey: ['article', 'favorites', offset, limit] as const,
-    queryFn: () =>
-      unwrapResponse(
-        appClient.article.favorites.get({ query: { offset, limit } }),
-        'Failed to load favorites',
-      ),
-  })
+export const recommendationArticlesQuery = query(
+  (offset: number, limit: number, contentType?: ContentType) =>
+    fetchRecommendationList(offset, limit, contentType),
+  'article:recommendation',
+)
 
-export const articleDetailQueryOptions = (id: number) =>
-  queryOptions({
-    queryKey: ['article', id, 'detail'] as const,
-    queryFn: () =>
-      unwrapResponse(appClient.article({ id }).get(), 'Failed to load article details'),
-    staleTime: 1000 * 60 * 10,
-  })
+export const favoritesQuery = query(
+  (offset: number = 0, limit: number = 50) =>
+    unwrapResponse(
+      appClient.article.favorites.get({ query: { offset, limit } }),
+      'Failed to load favorites',
+    ),
+  'article:favorites',
+)
+
+export const articleDetailQuery = query(
+  (id: number) => unwrapResponse(appClient.article({ id }).get(), 'Failed to load article details'),
+  'article:detail',
+)
 
 export const searchArticles = async (
   q: string,
@@ -80,78 +64,54 @@ export const searchArticles = async (
     'Failed to search articles',
   )
 
-export const articleSearchQueryOptions = (
-  q: string,
-  offset = 0,
-  limit = 24,
-  contentType?: ContentType,
-) =>
-  queryOptions({
-    queryKey: ['article', 'search', q, offset, limit, contentType ?? 'all'] as const,
-    queryFn: () => searchArticles(q, offset, limit, contentType),
-    staleTime: 1000 * 30,
-  })
+export const articleSearchQuery = query(
+  (q: string, offset = 0, limit = 24, contentType?: ContentType) =>
+    searchArticles(q, offset, limit, contentType),
+  'article:search',
+)
 
 export const postArticleAiSummary = async (id: number) =>
   unwrapResponse(appClient.article({ id })['ai-summary'].post(), 'Failed to generate AI summary')
 
-export const feedDetailQueryOptions = (id: number) =>
-  queryOptions({
-    queryKey: ['feed', id, 'detail'] as const,
-    queryFn: () => unwrapResponse(appClient.feed({ id }).get(), 'Failed to load feed details'),
-    staleTime: 1000 * 60 * 10,
-  })
+export const feedDetailQuery = query(
+  (id: number) => unwrapResponse(appClient.feed({ id }).get(), 'Failed to load feed details'),
+  'feed:detail',
+)
 
-export const feedPopularQueryOptions = (limit = 6, contentType?: ContentType) =>
-  queryOptions({
-    queryKey: ['feed', 'popular', limit, contentType ?? 'all'] as const,
-    queryFn: () =>
-      unwrapResponse(
-        appClient.feed.popular.get({ query: { limit, contentType } }),
-        'Failed to load popular feeds',
-      ),
-    staleTime: 1000 * 60 * 10,
-  })
+export const feedPopularQuery = query(
+  (limit: number = 6, contentType?: ContentType) =>
+    unwrapResponse(
+      appClient.feed.popular.get({ query: { limit, contentType } }),
+      'Failed to load popular feeds',
+    ),
+  'feed:popular',
+)
 
-export const articleFavoriteQueryOptions = (id: number) =>
-  queryOptions({
-    queryKey: ['article', id, 'favorite'] as const,
-    queryFn: () =>
-      unwrapResponse(appClient.article({ id }).favorite.get(), 'Failed to load favorite status'),
-    staleTime: 1000 * 60 * 10,
-  })
+export const articleFavoriteQuery = query(
+  (id: number) =>
+    unwrapResponse(appClient.article({ id }).favorite.get(), 'Failed to load favorite status'),
+  'article:favorite',
+)
 
-export const feedSubscriptionQueryOptions = (id: number) =>
-  queryOptions({
-    queryKey: ['feed', id, 'subscription'] as const,
-    queryFn: () =>
-      unwrapResponse(
-        appClient.feed({ id }).subscription.get(),
-        'Failed to load subscription status',
-      ),
-    staleTime: 1000 * 60 * 10,
-  })
+export const feedSubscriptionQuery = query(
+  (id: number) =>
+    unwrapResponse(appClient.feed({ id }).subscription.get(), 'Failed to load subscription status'),
+  'feed:subscription',
+)
 
-export const feedArticlesQueryOptions = (
-  id: number,
-  offset = 0,
-  limit = DEFAULT_LIMIT,
-  contentType?: ContentType,
-) =>
-  queryOptions({
-    queryKey: ['feed', id, 'articles', offset, limit, contentType ?? 'all'] as const,
-    queryFn: () =>
-      unwrapResponse(
-        appClient.feed({ id }).articles.get({ query: { offset, limit, contentType } }),
-        'Failed to load feed articles',
-      ),
-  })
+export const feedArticlesQuery = query(
+  (id: number, offset: number = 0, limit: number = DEFAULT_LIMIT, contentType?: ContentType) =>
+    unwrapResponse(
+      appClient.feed({ id }).articles.get({ query: { offset, limit, contentType } }),
+      'Failed to load feed articles',
+    ),
+  'feed:articles',
+)
 
-export const subscriptionListQueryOptions = () =>
-  queryOptions({
-    queryKey: ['subscription', 'list'] as const,
-    queryFn: () => unwrapResponse(appClient.subscription.get(), 'Failed to load subscriptions'),
-  })
+export const subscriptionListQuery = query(
+  () => unwrapResponse(appClient.subscription.get(), 'Failed to load subscriptions'),
+  'subscription:list',
+)
 
 export const postFavorite = async (id: number) =>
   unwrapResponse(appClient.article({ id }).favorite.post(), 'Failed to favorite article')
@@ -186,3 +146,10 @@ export type ProfileData = {
 
 export const putAvatar = async (file: File) =>
   unwrapResponse<ProfileData>(appClient.profile.avatar.put({ file }), 'Failed to update avatar')
+
+export const revalidateFavorite = (id: number) => revalidate(articleFavoriteQuery.keyFor(id))
+
+export const revalidateFeedState = (feedId: number) =>
+  revalidate([feedDetailQuery.keyFor(feedId), feedSubscriptionQuery.keyFor(feedId)])
+
+export const revalidateSubscriptions = () => revalidate(subscriptionListQuery.key)

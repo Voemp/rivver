@@ -1,34 +1,32 @@
-import { useEffect, useRef } from 'react'
+import { createEffect, createSignal } from 'solid-js'
 
 type UseInfiniteScrollParams = {
-  disabled?: boolean
+  disabled: () => boolean
   onLoadMore: () => void
 }
 
-export const useInfiniteScroll = ({ disabled = false, onLoadMore }: UseInfiniteScrollParams) => {
-  const targetRef = useRef<HTMLDivElement | null>(null)
+export const useInfiniteScroll = (params: UseInfiniteScrollParams) => {
+  const [target, setTarget] = createSignal<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    const node = targetRef.current
-    if (!node || disabled) {
-      return
-    }
+  createEffect(
+    () => [target(), params.disabled()] as const,
+    ([node, disabled]) => {
+      if (!node || disabled) return
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          onLoadMore()
-        }
-      },
-      { threshold: 0.1 },
-    )
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            params.onLoadMore()
+          }
+        },
+        { threshold: 0.1 },
+      )
 
-    observer.observe(node)
+      observer.observe(node)
 
-    return () => {
-      observer.disconnect()
-    }
-  }, [disabled, onLoadMore])
+      return () => observer.disconnect()
+    },
+  )
 
-  return { targetRef }
+  return { targetRef: (element: HTMLDivElement | null) => setTarget(element) }
 }

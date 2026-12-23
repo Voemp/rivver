@@ -1,7 +1,7 @@
 import { defineConfig } from 'oxfmt'
 
 export default defineConfig({
-  ignorePatterns: ['**/*.gen.ts', 'apps/web/src/components/ui/**'],
+  ignorePatterns: ['**/*.gen.ts', 'apps/web/src/components/ui/**', 'apps/web/src/file-routes.d.ts'],
   sortImports: {
     groups: [
       'type-import',

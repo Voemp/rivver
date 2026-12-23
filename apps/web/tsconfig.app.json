@@ -5,7 +5,7 @@
     "useDefineForClassFields": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
-    "types": ["vite/client", "react", "react-dom"],
+    "types": ["vite/client"],
     "paths": {
       "@/*": ["./src/*"],
       "@server/*": ["./../server/src/*"]
@@ -17,7 +17,8 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
-    "jsx": "react-jsx",
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
     /* Linting */
     "strict": true,
     "noUnusedLocals": true,

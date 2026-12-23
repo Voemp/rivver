@@ -1,81 +1,88 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { defineFileRoute } from '@solidjs/router/fs'
+import { createMemo, Errored, For, Loading } from 'solid-js'
 
-import { favoritesQueryOptions } from '@/api/queries'
-import { VerticalCard } from '@/components/common/article-card.tsx'
+import { favoritesQuery } from '@/api/queries'
+import { VerticalCard, type HomeArticleItem } from '@/components/common/article-card.tsx'
 import { EmptyState } from '@/components/feedback/empty-state'
+import { ErrorState } from '@/components/feedback/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export const Route = createFileRoute('/favorites')({
-  loader: ({ context }) =>
-    context.queryClient.query({ ...favoritesQueryOptions(0, 10), staleTime: 'static' }),
-  pendingComponent: FavoritesSkeleton,
-  component: Favorites,
-})
+export const route = defineFileRoute('/favorites')
 
-function Favorites() {
-  const { data: items } = useSuspenseQuery(favoritesQueryOptions(0, 10))
+export default function FavoritesPage() {
+  const items = createMemo(() => favoritesQuery(0, 10))
 
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6">
-      <div className="space-y-1">
-        <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Favorites</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">全部收藏</h1>
+    <Errored fallback={(_, reset) => <ErrorState onRetry={reset} />}>
+      <Loading fallback={<FavoritesSkeleton />}>
+        <FavoritesContent items={items()} />
+      </Loading>
+    </Errored>
+  )
+}
+
+function FavoritesContent(props: { items: HomeArticleItem[] }) {
+  return (
+    <section class="mx-auto w-full max-w-6xl space-y-6">
+      <div class="space-y-1">
+        <p class="text-xs tracking-[0.16em] text-muted-foreground uppercase">Favorites</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">全部收藏</h1>
       </div>
 
-      {items.length === 0 ? (
-        <div className="mx-auto w-full max-w-3xl">
+      {props.items.length === 0 ? (
+        <div class="mx-auto w-full max-w-3xl">
           <EmptyState title="暂无收藏" description="你收藏的文章会出现在这里。" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {items.map((item) => (
-            <Link
-              key={item.id}
-              to="/article/$id"
-              params={{ id: item.id }}
-              className="group block h-80 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
-            >
-              <VerticalCard article={item} dense />
-            </Link>
-          ))}
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <For each={props.items} keyed={(item: HomeArticleItem) => item.id}>
+            {(item) => (
+              <a
+                href={`/article/${item().id}`}
+                class="group block h-80 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+              >
+                <VerticalCard article={item()} dense />
+              </a>
+            )}
+          </For>
         </div>
       )}
     </section>
   )
 }
 
-const FavoriteCardSkeleton = () => (
-  <div className="grid h-80 min-h-0 grid-rows-[56%_44%] overflow-hidden rounded-sm bg-transparent">
-    <Skeleton className="h-full w-full rounded-none" />
-    <div className="flex min-h-0 flex-col justify-between gap-2 p-2">
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-5/6 rounded-none" />
-        <Skeleton className="h-3.5 w-full rounded-none" />
-        <Skeleton className="h-3.5 w-4/5 rounded-none" />
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Skeleton className="size-4.5 rounded-full" />
-          <Skeleton className="h-3 w-20 rounded-none" />
+function FavoriteCardSkeleton() {
+  return (
+    <div class="grid h-80 min-h-0 grid-rows-[56%_44%] overflow-hidden rounded-sm bg-transparent">
+      <Skeleton class="h-full w-full rounded-none" />
+      <div class="flex min-h-0 flex-col justify-between gap-2 p-2">
+        <div class="space-y-2">
+          <Skeleton class="h-4 w-5/6 rounded-none" />
+          <Skeleton class="h-3.5 w-full rounded-none" />
+          <Skeleton class="h-3.5 w-4/5 rounded-none" />
         </div>
-        <Skeleton className="h-3 w-12 rounded-none" />
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Skeleton class="size-4.5 rounded-full" />
+            <Skeleton class="h-3 w-20 rounded-none" />
+          </div>
+          <Skeleton class="h-3 w-12 rounded-none" />
+        </div>
       </div>
     </div>
-  </div>
-)
+  )
+}
 
 function FavoritesSkeleton() {
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6">
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-24 rounded-none" />
-        <Skeleton className="h-7 w-28 rounded-none" />
+    <section class="mx-auto w-full max-w-6xl space-y-6">
+      <div class="space-y-2">
+        <Skeleton class="h-3 w-24 rounded-none" />
+        <Skeleton class="h-7 w-28 rounded-none" />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, index) => (
-          // oxlint-disable-next-line react/no-array-index-key -- 静态骨架屏项
-          <FavoriteCardSkeleton key={index} />
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 8 }).map(() => (
+          <FavoriteCardSkeleton />
         ))}
       </div>
     </section>

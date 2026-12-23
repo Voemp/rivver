@@ -1,6 +1,6 @@
+import solid from '@solidjs/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
-import tanstackRouter from '@tanstack/router-plugin/vite'
-import react from '@vitejs/plugin-react'
+import { fileRoutes } from 'filesystem-routing/vite'
 import path from 'node:path'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig } from 'vite'
@@ -8,14 +8,20 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   server: { port: 4016 },
   plugins: [
+    solid(),
+    fileRoutes({
+      dir: 'src/routes',
+      types: 'src/file-routes.d.ts',
+    }),
     tailwindcss(),
-    tanstackRouter({ target: 'react', autoCodeSplitting: true }),
-    react({ compiler: true }),
     visualizer({
       filename: './dist/stats.html',
       gzipSize: true,
     }),
   ],
+  optimizeDeps: {
+    exclude: ['@ui-sdk/core'],
+  },
   resolve: {
     alias: {
       '@': path.join(import.meta.dirname, './src'),
@@ -30,8 +36,8 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
-              name: 'react-core',
-              test: /[\\/]node_modules[\\/](?:react|react-dom)(?:[\\/]|$)/,
+              name: 'solid-core',
+              test: /[\\/]node_modules[\\/](?:solid-js|@solidjs)(?:[\\/]|$)/,
             },
           ],
         },

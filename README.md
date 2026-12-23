@@ -5,7 +5,7 @@ Rivver 是一个面向 RSS 场景的全栈内容聚合与个性化推荐项目�
 项目目前包含两个应用：
 
 - `apps/server`：Bun + Elysia API 服务
-- `apps/web`：Vite + React Web 客户端
+- `apps/web`：Solid 2 + Vite Web 客户端
 
 ## 项目定位
 
@@ -128,13 +128,14 @@ Rivver 的重点不是单纯“展示 RSS”，而是把 RSS 内容做成可推�
 
 ### 前端
 
-- React 19
+- Solid 2（`solid-js` + `@solidjs/web`）
 - Vite 8
-- TanStack Router
-- TanStack Query
+- `@solidjs/router`（query / revalidate 原生数据 API）
+- `filesystem-routing`（文件路由）
+- UI SDK（`@ui-sdk/solid` + `@ui-sdk/core`）
+- `@lucide/solid`
 - Tailwind CSS v4
-- Radix UI / shadcn
-- react-hook-form
+- marked + DOMPurify
 - zod
 
 ### 工程化
@@ -148,7 +149,7 @@ Rivver 的重点不是单纯“展示 RSS”，而是把 RSS 内容做成可推�
 rivver/
 ├─ apps/
 │  ├─ server/   # Bun + Elysia API 服务
-│  └─ web/      # React + Vite Web 客户端
+│  └─ web/      # Solid 2 + Vite Web 客户端
 ├─ package.json
 ├─ turbo.json
 └─ README.md

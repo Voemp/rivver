@@ -9,7 +9,7 @@ A full-stack **RSS aggregator with a personalized recommendation system**. It ke
 It is a Turborepo + Bun monorepo with two apps:
 
 - `apps/server` — Bun + Elysia API server (PostgreSQL via Drizzle, Better Auth, RSS fetching, embeddings, recommendation pipeline)
-- `apps/web` — React 19 + Vite SPA client (TanStack Router/Query, Tailwind CSS v4, Base UI)
+- `apps/web` — Solid 2 + Vite SPA client (`@solidjs/router`, `@ui-sdk/solid`, Tailwind CSS v4)
 
 The UI is in Chinese; server error messages and commit messages are also in Chinese.
 
@@ -28,11 +28,13 @@ apps/
     drizzle.config.ts          # drizzle-kit config (casing: snake_case)
   web/
     src/
-      api/                     # Eden treaty client (client.ts) + TanStack Query options (queries.ts)
-      components/              # feature components + apps/web/src/components/ui/** (local Base UI kit)
+      api/                     # Eden treaty client (client.ts) + Solid Router query definitions (queries.ts)
+      components/              # feature components + components/ui/** (local ui-sdk wrappers)
       config/env.ts            # VITE_* env handling
-      hooks/                   # use-auth, use-infinite-scroll, use-reading-progress, ...
-      routes/                  # file-based TanStack Router routes (routeTree.gen.ts is generated)
+      hooks/                   # use-auth, use-infinite-scroll, use-reading-progress
+      routes/                  # Solid file-system routes (index.tsx, [id].tsx, [...404].tsx)
+      app.tsx, router.tsx      # root shell + createRouter(fileRoutes(pageRoutes))
+      file-routes.d.ts         # generated virtual:file-routes manifest types
       types/                   # shared domain types (ContentType, icon)
       lib/, utils/
 oxlint.config.ts               # lint rules
@@ -79,10 +81,10 @@ OpenAPI/Swagger UI is served at `/openapi` when the server runs.
 
 - **No semicolons** and **single quotes** (see `oxfmt.config.ts`).
 - Imports: use `import type` for type-only imports (`@typescript-eslint/consistent-type-imports` is `error`).
-- React components use `function` declarations (not arrow consts) in this codebase.
+- Solid components use `function` declarations (not arrow consts) in this codebase.
 - Path aliases: server uses `@server/*` → `apps/server/src/*`; web uses `@/*` → `apps/web/src/*`. Inline `../` imports are used sparingly within modules/repos.
 - `no-explicit-any` is at `warn`, but is used in `db/utils.ts` type plumbing deliberately.
-- `apps/web/src/components/ui/**` is ignored by both oxlint and oxfmt (vendored Base UI kit / shadcn-style output — don't aggressively reformat it).
+- `apps/web/src/components/ui/**` is ignored by both oxlint and oxfmt (local ui-sdk wrappers — keep edits deliberate).
 - Install anything new with `bun add`, and prefer keeping both apps' dependency lists tidy.
 
 ## Lint conventions (oxlint)
@@ -94,25 +96,24 @@ OpenAPI/Swagger UI is served at `/openapi` when the server runs.
 - Use line-level suppressions with a short Chinese root cause after `--`:
 
   ```tsx
-  // oxlint-disable-next-line react/no-array-index-key -- 静态骨架屏项
-  <Skeleton key={index} />
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- 已在上方校验非空
+  const node = element!
   ```
 
-- `react/no-array-index-key` may only be suppressed for skeleton screens and static layout configs where the index genuinely is the element's identity (e.g. rendering `LAYOUT_CONFIGS`); dynamic data lists must key on data.
-- Do not re-add `react-perf/jsx-no-new-object-as-prop` / `jsx-no-new-array-as-prop`: they were deliberately removed because the React Compiler auto-memoizes JSX props.
-- `useMountEffect`'s missing-dependency warning is suppressed in the hook itself — mount-once semantics require an empty dep array.
+- React 插件与规则在迁移 Solid 后已从 `oxlint.config.ts` 移除；不要重新加入 React/React Perf 插件。
 
 ### Gotchas (all hit in practice — read before touching the flagged areas)
 
-- **Base UI, not Radix**: there is no `asChild`. Use the `render` prop: `<PopoverTrigger render={<Button … />}>label</PopoverTrigger>`. Base UI Slider change handlers receive `(value: number | readonly number[], details)` — flatten with `[value].flat()`.
-- **`set-state-in-effect`**: never call `setState` synchronously inside an effect. Derive during render, or use React's "adjust state during render" pattern (keep a `prev` state, compare, then set both in the render body) — see `app-header.tsx` and `article-media-detail.tsx`.
+- **Solid 2, not React (and not Solid 1.x)**: read `node_modules/solid-js/skills/solid-2.0/SKILL.md` before writing reactive code. Props are read as `props.x` and never destructured; pass values at the call site (`value={count()}`), not accessors. `createEffect(compute, apply)` takes two functions; use `onSettled` for component lifecycle; `class` accepts strings/arrays/objects (no `className`/`classList`); lists use `<For>`/`<Repeat>`; conditionals use `<Show>`/`<Switch>`; async UI uses `<Loading>` + `<Errored>`.
+- **UI SDK**: import each component from its own entry (`@ui-sdk/solid/dialog`, `@ui-sdk/solid/menu`, ...), never from a package root. Components are unstyled; local wrappers in `components/ui/**` add Tailwind classes. `render` is a function `(props, state) => JSX.Element`, not an element. Dialog/Toast need `DialogBackdrop`/`ToastRegion`; the behavior CSS (`@ui-sdk/core/layer.css`) comes first in `style.css`, and `@ui-sdk/core/web.css` is imported after Tailwind in `layer(components)`.
+- **File routes & data**: pages live in `src/routes` (`index.tsx`, `feed/[id].tsx`, `article/[id].tsx`, `[...404].tsx`); `filesystem-routing/vite` generates `virtual:file-routes` and `src/file-routes.d.ts` (generated, ignored by oxlint/oxfmt), and `@solidjs/router/fs` converts `pageRoutes` into route definitions. Use `defineFileRoute` in each route file for `matchFilters`, `search` schemas, and `preload` functions that warm `query(fn, name)` reads. Components read queries inside `createMemo` under `<Loading>`/`<Errored>`; mutations use Solid `action(function* ...)` with `createOptimistic`/`createOptimisticStore` and revalidate/refresh after the yield. Parse `location.search` via `URLSearchParams` rather than reading the lazy `location.query` proxy; use plain `<a href>` (router auto-claims links) or `useNavigate`.
 - **`exactOptionalPropertyTypes` is on**: `prop: undefined` is not assignable to `prop?: T`. Build objects with conditional spread: `...(x ? { prop: x } : {})`.
 - **`noUncheckedIndexedAccess` (server)**: `const [row] = await ….returning()` types as `T | undefined` — guard with `if (!row) throw …` instead of `row!`.
 - **`unicorn/no-array-sort`**: use `toSorted()`; it returns a new array, so assign the result (don't call it and discard).
 - **`unicorn/no-useless-undefined`**: no `.catch(() => undefined)` (use an empty catch with a comment) and no bare `return undefined`.
 - **`no-floating-promises`**: intentionally-unawaited promises need `void` or a `.catch`.
-- **React 19 types**: the global `JSX` namespace is gone — `import type { JSX } from 'react'`. Narrow DOM queries via generics: `querySelectorAll<HTMLHeadingElement>('h1, h2, h3')`.
-- **better-auth client types**: without `$InferServerPlugin`, `authClient.getSession()`'s data is loosely typed; `use-auth.tsx` declares an explicit `AuthUser` and casts once inside `sessionQueryOptions`. Update `AuthUser` when the server `user` table changes.
+- **Solid 2 types**: JSX types come from `@solidjs/web` — `import type { JSX } from '@solidjs/web'`. DOM attributes are lowercase (`tabindex`, `referrerpolicy`, `playsinline`); Solid `style` objects use CSS property names (`'padding-left'`); use `innerHTML` only with sanitized HTML (see `src/lib/markdown.ts`).
+- **better-auth client types**: use `better-auth/client` (not `better-auth/react` / `better-auth/solid`, the latter targets Solid 1). `use-auth.tsx` declares an explicit `AuthUser` and manages the session signal. Update `AuthUser` when the server `user` table changes.
 - **better-auth OpenAPI**: `auth.api.generateOpenAPISchema()` paths are structurally `OpenAPIV3.PathItemObject` but typed separately — convert once at the boundary (`modules/auth/index.ts`, re-typed as `OpenAPIV3_1` for `@elysia/openapi` 2.0). `openapi-types` and `@scalar/types` are direct `apps/server` dependencies (peers of `@elysia/openapi`).
 - **drizzle-kit rc.4**: the kit's `Config` type lacks a top-level `casing` field, but the runtime does read it (verified in `cli.js`); `drizzle.config.ts` keeps the option via a type intersection. Don't delete it to satisfy the type checker.
 - **rss-parser custom fields** (`content:encoded`, `content:encodedSnippet`) are declared through the `Parser<T, U>` generics in `worker/rss/fetcher.ts` — don't fall back to index signatures or `any`.
@@ -156,18 +157,18 @@ Follows `README.md`; key facts an agent should know:
 
 ## Web architecture (`apps/web`)
 
-- **React 19** + **Vite 8** (Rolldown-powered). TypeScript project refs (`tsconfig.app.json` / `tsconfig.node.json`).
-- **TanStack Router** file-based routing: routes in `src/routes/*.tsx`. `src/routeTree.gen.ts` is **generated** by the router plugin — don't edit it by hand. Run the dev server to regenerate, or `tanstack-router` command.
-- **TanStack Query**: query/infinite-query option factories live in `src/api/queries.ts` (e.g. `articlesInfiniteOptions`, `articleDetailQueryOptions`). The homepage uses infinite queries + `use-infinite-scroll` for recommendation vs popular based on auth state.
-- **API client** is **Eden treaty** (`@elysia/eden`, 2.0 — the 1.x package was `@elysiajs/eden`), typed end-to-end against the server's `App` type: `appClient = treaty<App>(env.apiBaseUrl, { fetch: { credentials: 'include' } })`. Response unwrapping goes through `unwrapResponse(...)` which throws `ApiError`. Cookies carry the session (`credentials: 'include'`). Auth-specific calls go through `better-auth/react` `authClient`.
-- **UI kit:** components under `components/ui/**` are a local Base UI / shadcn-style kit (recently migrated **from Radix UX to Base UI**). Uses `class-variance-authority`, `tailwind-merge`, `cn`, `sonner` for toasts. When adding a UI primitive, extend this kit rather than importing Radix directly. Feature components live under `components/<feature>/`.
-- **Styling:** Tailwind **v4** via `@tailwindcss/vite` (CSS-first config in `src/style.css`); `tw-animate-css`; dark mode via `next-themes`.
+- **Solid 2** (`solid-js` 2.x + `@solidjs/web`) + **Vite 8** (Rolldown-powered) with `@solidjs/vite-plugin`. `vite.config.ts` excludes `@ui-sdk/core` from dependency pre-bundling; `tsconfig.app.json` sets `jsxImportSource: "@solidjs/web"`. TypeScript project refs (`tsconfig.app.json` / `tsconfig.node.json`).
+- **Routing:** file-system routes via the `filesystem-routing/vite` plugin (`virtual:file-routes`) and `@solidjs/router/fs` (`fileRoutes(pageRoutes)` in `src/router.tsx`, with `intentPreload()`). Nested conventions map `feed/[id].tsx` → `/feed/:id`, `article/[id].tsx` → `/article/:id`, `[...404].tsx` → catch-all; route modules default-export the page and can export `route = defineFileRoute(...)` for filters, search schemas, and preloads. Navigate with programmatic `useNavigate` or plain `<a href>` links (the router claims anchors automatically).
+- **Data fetching:** `query(fn, name)` definitions live in `src/api/queries.ts`. Route `preload` functions start the reads before render; components consume them through `createMemo` under `<Loading>`/`<Errored>` boundaries. Solid 2 primitives drive list/pagination and mutations: `createMemo(async previous => ...)` accumulates homepage pages (with `use-infinite-scroll`), and `action(function* ...)` + `createOptimistic`/`createOptimisticStore` + `revalidate` keep writes optimistic and reconciled with fresh query results.
+- **API client** is **Eden treaty** (`@elysia/eden`, 2.0 — the 1.x package was `@elysiajs/eden`), typed end-to-end against the server's `App` type: `appClient = treaty<App>(env.apiBaseUrl, { fetch: { credentials: 'include' } })`. Response unwrapping goes through `unwrapResponse(...)` which throws `ApiError`. Cookies carry the session (`credentials: 'include'`). Auth-specific calls go through `better-auth/client` `authClient`.
+- **UI kit:** components under `components/ui/**` wrap `@ui-sdk/solid/*` headless components with Tailwind classes. Icons come from `@lucide/solid` (brand marks in `components/brand-icons.tsx`); toasts use `@ui-sdk/solid/toast` via `components/ui/toast.tsx`. When adding a UI primitive, extend this wrappers layer. Feature components live under `components/<feature>/`. Markdown rendering uses `marked` + `DOMPurify` (`src/lib/markdown.ts`), and avatar cropping uses `@ui-sdk/solid/image-cropper` + `cropImage`.
+- **Styling:** Tailwind **v4** via `@tailwindcss/vite` (CSS-first config in `src/style.css`); `tw-animate-css`. `style.css` imports `@ui-sdk/core/layer.css` first and `@ui-sdk/core/web.css` after Tailwind in `layer(components)`; `:root` maps `--ui-*` tokens to the app's theme variables.
 - **Env/config:** all `VITE_*` vars are read once in `src/config/env.ts` (`VITE_API_BASE_URL` default `http://localhost:3000`, `VITE_APP_NAME`, `VITE_RECOMMENDATION_PAGE_SIZE` default `12`), not scattered through the app.
 - Server env vars live in `apps/server/.env` (gitignored): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optional `TRUSTED_ORIGINS`/`PORT`/`NODE_ENV`, and optional AI-summary vars (`AI_SUMMARY_API_KEY`, `AI_SUMMARY_MODEL`, `AI_SUMMARY_BASE_URL`). There is no committed `.env.example`.
 
 ## Development workflow notes
 
 - Working tree is usually on `master` and commits are small, scoped, conventional (`feat(scope): …`, `refactor(scope): …`, `fix(scope): …`), with Chinese descriptions.
-- The codebase is React 19 + React Compiler (via `babel-plugin-react-compiler` — the Vite babel preset is `reactCompilerPreset()`). Keep components compatible with the compiler (avoid patterns it disallows).
+- Solid 2 dev builds print `[CODE]` diagnostics in the browser console; fix the cause rather than suppressing it (see `node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md`).
 - When changing DB fields, keep `schema.ts`, `relations.ts`, `db/model.ts` refinements, and any `contentType` unions (`content_kind`) consistent. The `ContentType` union is mirrored in web's `src/types/content.ts` and `types/response.ts`-style models.
 - Prefer small, surgical diffs. Run `bun run lint` before finishing — it must pass with zero errors **and zero warnings** (see "Lint conventions"). `bun run fmt:check` is expected to fail on the pre-existing baseline; only keep formatting clean in the files you touched.

@@ -1,9 +1,12 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { useMemo } from 'react'
-import { z } from 'zod'
+import type { RouteProps } from '@solidjs/router'
 
-import { articlesInfiniteOptions } from '@/api/queries'
+import { defineFileRoute } from '@solidjs/router/fs'
+import { createMemo, createSignal, Errored, isPending, Loading, Show } from 'solid-js'
+
+import type { HomeArticleItem } from '@/components/common/article-card.tsx'
+import type { ContentType } from '@/types/content'
+
+import { feedPopularQuery, popularArticlesQuery, recommendationArticlesQuery } from '@/api/queries'
 import { EmptyState } from '@/components/feedback/empty-state'
 import { ErrorState } from '@/components/feedback/error-state'
 import {
@@ -15,79 +18,88 @@ import { Separator } from '@/components/ui/separator'
 import { env } from '@/config/env'
 import { useAuth } from '@/hooks/use-auth.tsx'
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll'
-import { contentTypeOptions } from '@/types/content'
+import { contentTypeSearchSchema, parseContentType } from '@/lib/content'
 
-const contentTypeSearchSchema = z.object({
-  type: z.enum(contentTypeOptions).optional(),
-})
-
-export const Route = createFileRoute('/')({
-  validateSearch: (search) => contentTypeSearchSchema.parse(search),
-  loader: async ({ context: { queryClient, isAuthed } }) => {
-    const pageSize = env.articleListPageSize
-    await queryClient.infiniteQuery({
-      ...articlesInfiniteOptions(isAuthed, pageSize),
-      staleTime: 'static',
-    })
+export const route = defineFileRoute('/', {
+  search: contentTypeSearchSchema,
+  preload: ({ location }) => {
+    const contentType = parseContentType(
+      new URLSearchParams(location.search).get('type') ?? undefined,
+    )
+    void feedPopularQuery(6, contentType)
   },
-  pendingComponent: HomeSkeleton,
-  component: Home,
 })
 
-function Home() {
-  const pageSize = env.articleListPageSize
-  const { isAuthed } = useAuth()
-  const { type } = Route.useSearch()
-  const query = useInfiniteQuery(articlesInfiniteOptions(isAuthed, pageSize, type))
-
-  const items = useMemo(() => {
-    const raw = query.data?.pages.flatMap((page) => page) ?? []
-    const map = new Map<number, (typeof raw)[number]>()
-    for (const item of raw) {
-      map.set(item.id, item)
-    }
-    return [...map.values()]
-  }, [query.data?.pages])
-
-  const { targetRef } = useInfiniteScroll({
-    disabled: !query.hasNextPage || query.isFetchingNextPage,
-    onLoadMore: () => void query.fetchNextPage(),
-  })
-
-  if (query.isPending) {
-    return <HomeSkeleton />
-  }
-
-  if (query.isError) {
-    return <ErrorState onRetry={() => void query.refetch()} />
-  }
-
-  if (items.length === 0) {
-    return <EmptyState title="暂无内容" description="稍后回来看看，系统正在整理新文章。" />
-  }
+export default function HomePage(props: RouteProps<typeof route>) {
+  const auth = useAuth()
+  const contentType = createMemo(() =>
+    parseContentType(new URLSearchParams(props.location.search).get('type') ?? undefined),
+  )
+  const listKey = () => `${auth.isAuthed() ? 'in' : 'out'}:${contentType() ?? 'all'}`
 
   return (
-    <section className="space-y-10">
-      <HomeFeaturedSection items={items} />
+    <Show when={listKey()} keyed>
+      {(key) => {
+        const [authState, type] = key.split(':')
+        return <HomeList isAuthed={authState === 'in'} contentType={parseContentType(type)} />
+      }}
+    </Show>
+  )
+}
 
-      <Separator className="hidden sm:block" />
+function HomeList(props: { isAuthed: boolean; contentType?: ContentType }) {
+  const pageSize = env.articleListPageSize
+  const [page, setPage] = createSignal(0)
+  const items = createMemo(async (previous: HomeArticleItem[] = []) => {
+    const currentPage = page()
+    const offset = currentPage * pageSize
+    const next = props.isAuthed
+      ? await recommendationArticlesQuery(offset, pageSize, props.contentType)
+      : await popularArticlesQuery(offset, pageSize, props.contentType)
+    if (currentPage === 0) return next
 
-      <HomeFlowSection items={items} contentType={type} />
+    const map = new Map<number, HomeArticleItem>()
+    for (const item of previous) map.set(item.id, item)
+    for (const item of next) map.set(item.id, item)
+    return [...map.values()]
+  })
+  const loadingMore = () => isPending(() => items())
+  const hasMore = () => items().length > 0 && items().length >= (page() + 1) * pageSize
 
-      <div ref={targetRef} className="py-4 text-center text-sm text-muted-foreground">
-        {query.isFetchingNextPage
-          ? '加载更多中...'
-          : query.hasNextPage
-            ? '下拉加载更多'
-            : '没有更多内容了'}
-      </div>
-    </section>
+  const { targetRef } = useInfiniteScroll({
+    disabled: () => loadingMore() || !hasMore(),
+    onLoadMore: () => setPage((current) => current + 1),
+  })
+
+  return (
+    <Errored fallback={(_, reset) => <ErrorState onRetry={reset} />}>
+      <Loading fallback={<HomeSkeleton />}>
+        <Show
+          when={items().length > 0}
+          fallback={
+            <EmptyState title="暂无内容" description="稍后回来看看，系统正在整理新文章。" />
+          }
+        >
+          <section class="space-y-10">
+            <HomeFeaturedSection items={items()} />
+
+            <Separator class="hidden sm:block" />
+
+            <HomeFlowSection items={items()} contentType={props.contentType} />
+
+            <div ref={targetRef} class="py-4 text-center text-sm text-muted-foreground">
+              {loadingMore() ? '加载更多中...' : hasMore() ? '下拉加载更多' : '没有更多内容了'}
+            </div>
+          </section>
+        </Show>
+      </Loading>
+    </Errored>
   )
 }
 
 function HomeSkeleton() {
   return (
-    <section className="space-y-10">
+    <section class="space-y-10">
       <HomeFeaturedSectionSkeleton />
       <Separator />
       <HomeFlowSectionSkeleton />

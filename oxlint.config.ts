@@ -1,23 +1,13 @@
 import { defineConfig } from 'oxlint'
 
 export default defineConfig({
-  ignorePatterns: ['apps/web/src/components/ui/**'],
+  ignorePatterns: ['apps/web/src/components/ui/**', 'apps/web/src/file-routes.d.ts'],
   options: {
     typeAware: true,
     typeCheck: true,
     reportUnusedDisableDirectives: 'warn',
   },
-  plugins: [
-    'eslint',
-    'oxc',
-    'typescript',
-    'unicorn',
-    'import',
-    'node',
-    'promise',
-    'react',
-    'react-perf',
-  ],
+  plugins: ['eslint', 'oxc', 'typescript', 'unicorn', 'import', 'node', 'promise'],
   rules: {
     // ESLint
     'no-debugger': 'error',
@@ -56,12 +46,5 @@ export default defineConfig({
     'import/no-duplicates': 'error',
     'import/no-named-default': 'error',
     'import/no-self-import': 'error',
-
-    // React
-    'react/jsx-no-constructed-context-values': 'error',
-    'react/jsx-no-useless-fragment': 'error',
-    'react/no-array-index-key': 'warn',
-    'react/no-danger': 'warn',
-    'react/no-unstable-nested-components': 'warn',
   },
 })

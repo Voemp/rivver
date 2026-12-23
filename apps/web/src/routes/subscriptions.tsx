@@ -1,20 +1,30 @@
 import type { Treaty } from '@elysia/eden'
 
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { produce } from 'immer'
-import { Plus } from 'lucide-react'
-import { useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { toast } from 'sonner'
+import { Plus } from '@lucide/solid'
+import { defineFileRoute } from '@solidjs/router/fs'
+import {
+  action,
+  createOptimistic,
+  createOptimisticStore,
+  createSignal,
+  Errored,
+  For,
+  Loading,
+} from 'solid-js'
 import { z } from 'zod'
 
 import type { appClient } from '@/api/client.ts'
 
-import { deleteSubscription, postSubscription, subscriptionListQueryOptions } from '@/api/queries'
+import {
+  deleteSubscription,
+  postSubscription,
+  revalidateFeedState,
+  revalidateSubscriptions,
+  subscriptionListQuery,
+} from '@/api/queries'
 import { FeedInfoCard, FeedInfoSkeleton } from '@/components/feed/feed-info-card'
 import { EmptyState } from '@/components/feedback/empty-state'
+import { ErrorState } from '@/components/feedback/error-state'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,29 +34,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, FieldContent, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/components/ui/toast'
 import { useAuth } from '@/hooks/use-auth'
-import { useDebounceFn } from '@/hooks/use-debounce-fn'
-
-export const Route = createFileRoute('/subscriptions')({
-  loader: ({ context }) =>
-    context.queryClient.query({ ...subscriptionListQueryOptions(), staleTime: 'static' }),
-  pendingComponent: SubscriptionsSkeleton,
-  component: Subscriptions,
-})
 
 type SubscriptionItem = Treaty.Data<typeof appClient.subscription.get>[number]
+type SubscriptionRow = SubscriptionItem & { subscribed: boolean }
 
-type SubscriptionAction = {
-  feed: SubscriptionItem
-  action: 'subscribe' | 'unsubscribe'
-}
-
-const updateSubscriberCount = (count: number | null, delta: number) =>
-  Math.max(0, (count ?? 0) + delta)
 const normalizeUrl = (value: string) => value.replace(/\/+$/, '')
+
 const subscriptionSchema = z.object({
   url: z
     .url('请输入有效的订阅链接')
@@ -56,210 +54,186 @@ const subscriptionSchema = z.object({
   title: z.string().trim().optional(),
 })
 
-type SubscriptionFormValues = z.infer<typeof subscriptionSchema>
+export const route = defineFileRoute('/subscriptions')
 
-function Subscriptions() {
-  const { ensureAuthed } = useAuth()
-  const queryClient = useQueryClient()
-  const subscriptionsQuery = useSuspenseQuery(subscriptionListQueryOptions())
-  const [originalSubscribed, setOriginalSubscribed] = useState<Record<number, boolean>>(
-    subscriptionsQuery.data.reduce(
-      (acc, item) => {
-        acc[item.id] = true
-        return acc
-      },
-      {} as Record<number, boolean>,
-    ),
+export default function SubscriptionsPage() {
+  return (
+    <Errored fallback={(_, reset) => <ErrorState onRetry={reset} />}>
+      <Loading fallback={<SubscriptionsSkeleton />}>
+        <SubscriptionsContent />
+      </Loading>
+    </Errored>
   )
-  const [optimisticSubscribed, setOptimisticSubscribed] = useState<Record<number, boolean>>({})
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const form = useForm<SubscriptionFormValues>({
-    resolver: zodResolver(subscriptionSchema),
-    defaultValues: {
-      url: '',
-      title: '',
-    },
-  })
+}
 
-  const addMutation = useMutation({
-    mutationFn: (payload: { url: string; title?: string | null }) => postSubscription(payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['subscription', 'list'] })
-      toast.success('订阅成功')
-      setDialogOpen(false)
-      form.reset()
-    },
-    onError: (error: Error) => toast.error(error.message || '订阅失败'),
-  })
-
-  const subscriptionMutation = useMutation({
-    mutationFn: async ({ feed, action }: SubscriptionAction) =>
-      action === 'subscribe'
-        ? postSubscription({ url: feed.url, title: feed.title })
-        : deleteSubscription(feed.id),
-    onError: (error) => {
-      toast.error(error.message || '操作失败')
-      void queryClient.invalidateQueries({ queryKey: ['subscription', 'list'] })
-    },
-    onSettled: async (_data, _error, variables) => {
-      setOriginalSubscribed(
-        produce(originalSubscribed, (draft) => {
-          draft[variables.feed.id] = variables.action === 'subscribe'
-        }),
-      )
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['feed', variables.feed.id, 'subscription'] }),
-        queryClient.invalidateQueries({ queryKey: ['feed', variables.feed.id, 'detail'] }),
-      ])
-    },
-  })
-
-  const { run: debouncedSubscriptionMutate } = useDebounceFn(
-    (feed: SubscriptionItem, finalAction: 'subscribe' | 'unsubscribe') => {
-      // 获取订阅的原始状态
-      const isOriginalSubscribed = originalSubscribed[feed.id]
-      const isFinallySubscribed = finalAction === 'subscribe'
-
-      // 如果最终意图和初始状态一样，则跳过请求
-      if (isOriginalSubscribed === isFinallySubscribed) return
-
-      // 否则，发送请求
-      subscriptionMutation.mutate({ feed, action: finalAction })
-    },
-    { wait: 500 },
+function SubscriptionsContent() {
+  const auth = useAuth()
+  const [subscriptions, setSubscriptions] = createOptimisticStore(
+    () =>
+      subscriptionListQuery().then((items) => items.map((item) => ({ ...item, subscribed: true }))),
+    [] as SubscriptionRow[],
   )
+  const [addPending, setAddPending] = createOptimistic(false)
+  const [dialogOpen, setDialogOpen] = createSignal(false)
+  const [urlInput, setUrlInput] = createSignal('')
+  const [titleInput, setTitleInput] = createSignal('')
+  const [urlError, setUrlError] = createSignal<string | undefined>()
+  let mutating = false
 
-  const handleSubscribeToggle = (feed: SubscriptionItem, action: 'subscribe' | 'unsubscribe') => {
-    if (!ensureAuthed()) return
-
-    // 乐观更新本地 UI 状态
-    const nextSubscribed = action === 'subscribe'
-    setOptimisticSubscribed((prev) => ({ ...prev, [feed.id]: nextSubscribed }))
-
-    // 乐观更新 QueryCache 中的数字
-    queryClient.setQueryData(['subscription', 'list'], (old: SubscriptionItem[] | undefined) => {
-      if (!old) return old
-      return produce(old, (draft) => {
-        const item = draft.find((i) => i.id === feed.id)
-        if (item) {
-          // 判断当前 UI 状态相对于原始状态的位移
-          const delta = action === 'subscribe' ? 1 : -1
-          item.subscriberCount = updateSubscriberCount(item.subscriberCount, delta)
-        }
-      })
+  const toggleSubscription = action(function* (feed: SubscriptionRow, next: boolean) {
+    setSubscriptions((list) => {
+      const row = list.find((item) => item.id === feed.id)
+      if (!row) return
+      row.subscribed = next
+      row.subscriberCount = Math.max(0, row.subscriberCount + (next ? 1 : -1))
     })
+    try {
+      if (next) {
+        yield postSubscription({ url: feed.url, title: feed.title })
+      } else {
+        yield deleteSubscription(feed.id)
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '操作失败')
+      return
+    }
+    revalidateFeedState(feed.id)
+    revalidateSubscriptions()
+    yield subscriptionListQuery()
+  })
 
-    // 触发防抖逻辑
-    debouncedSubscriptionMutate(feed, action)
+  const addSubscription = action(function* (payload: { url: string; title?: string | null }) {
+    setAddPending(true)
+    yield postSubscription(payload)
+    revalidateSubscriptions()
+    yield subscriptionListQuery()
+  })
+
+  const handleSubscribeToggle = (feed: SubscriptionRow, next: boolean) => {
+    if (!auth.ensureAuthed() || mutating) return
+    mutating = true
+    void toggleSubscription(feed, next)
+      .catch(() => {})
+      .finally(() => {
+        mutating = false
+      })
+  }
+
+  const resetForm = () => {
+    setUrlInput('')
+    setTitleInput('')
+    setUrlError(undefined)
   }
 
   const handleDialogChange = (open: boolean) => {
     setDialogOpen(open)
-    if (!open) {
-      form.reset()
+    if (!open) resetForm()
+  }
+
+  const handleSubmit = async (event: SubmitEvent) => {
+    event.preventDefault()
+    if (!auth.ensureAuthed()) return
+
+    const parsed = subscriptionSchema.safeParse({ url: urlInput(), title: titleInput() })
+    if (!parsed.success) {
+      const issue = parsed.error.issues.find((item) => item.path[0] === 'url')
+      setUrlError(issue?.message ?? '请输入有效的订阅链接')
+      return
+    }
+
+    setUrlError(undefined)
+    try {
+      const title = parsed.data.title?.trim()
+      await addSubscription({ url: parsed.data.url, title: title || undefined })
+      toast.success('订阅成功')
+      handleDialogChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '订阅失败')
     }
   }
 
-  const handleSubmit = (values: SubscriptionFormValues) => {
-    if (!ensureAuthed()) return
-    const title = values.title?.trim()
-    void addMutation.mutateAsync({ url: values.url, title: title || undefined })
-  }
-
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Subscriptions</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">全部订阅</h1>
+    <section class="mx-auto w-full max-w-6xl space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <p class="text-xs tracking-[0.16em] text-muted-foreground uppercase">Subscriptions</p>
+          <h1 class="text-2xl font-semibold tracking-tight text-foreground">全部订阅</h1>
         </div>
         <Button onClick={() => setDialogOpen(true)}>
-          <Plus className="size-4" />
+          <Plus class="size-4" />
           添加订阅
         </Button>
       </div>
 
-      {subscriptionsQuery.data.length === 0 ? (
+      {subscriptions.length === 0 ? (
         <EmptyState
           title="暂无订阅"
           description="添加你关注的订阅源，最新内容会第一时间推送给你。"
           action={
             <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="size-4" />
+              <Plus class="size-4" />
               添加订阅
             </Button>
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {subscriptionsQuery.data.map((item) => {
-            const isSubscribed = optimisticSubscribed[item.id] ?? true
-
-            return (
-              <div
-                key={item.id}
-                className="rounded-2xl border border-border/60 bg-card/80 px-4 pt-4"
-              >
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <For each={subscriptions} keyed={(item) => item.id}>
+            {(item) => (
+              <div class="rounded-2xl border border-border/60 bg-card/80 px-4 pt-4">
                 <FeedInfoCard
-                  feed={item}
-                  subscribed={isSubscribed}
+                  feed={item()}
+                  subscribed={item().subscribed}
                   linkToFeed
-                  onSubscribe={() => {
-                    if (!ensureAuthed()) return
-                    handleSubscribeToggle(item, 'subscribe')
-                  }}
-                  onUnsubscribe={() => {
-                    if (!ensureAuthed()) return
-                    handleSubscribeToggle(item, 'unsubscribe')
-                  }}
+                  onSubscribe={() => handleSubscribeToggle(item(), true)}
+                  onUnsubscribe={() => handleSubscribeToggle(item(), false)}
                 />
               </div>
-            )
-          })}
+            )}
+          </For>
         </div>
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>
+      <Dialog open={dialogOpen()} onOpenChange={handleDialogChange}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>添加订阅</DialogTitle>
             <DialogDescription>粘贴订阅源地址，系统会自动解析内容。</DialogDescription>
           </DialogHeader>
 
-          <form className="grid gap-4" onSubmit={form.handleSubmit(handleSubmit)}>
-            <Field>
-              <FieldLabel htmlFor="subscription-url">订阅地址</FieldLabel>
-              <FieldContent>
-                <Input
-                  id="subscription-url"
-                  placeholder="https://example.com/rss"
-                  aria-invalid={!!form.formState.errors.url}
-                  {...form.register('url')}
-                />
-                <FieldError
-                  className="text-xs"
-                  errors={form.formState.errors.url ? [form.formState.errors.url] : []}
-                />
-              </FieldContent>
+          <form class="grid gap-4" onSubmit={handleSubmit}>
+            <Field invalid={!!urlError()} class="grid gap-2">
+              <FieldLabel for="subscription-url">订阅地址</FieldLabel>
+              <Input
+                id="subscription-url"
+                placeholder="https://example.com/rss"
+                value={urlInput()}
+                onValueChange={(value) => {
+                  setUrlInput(value)
+                }}
+                aria-invalid={urlError() ? 'true' : undefined}
+              />
+              {urlError() ? <p class="text-xs text-destructive">{urlError()}</p> : null}
             </Field>
 
-            <Field>
-              <FieldLabel htmlFor="subscription-title">订阅名称（可选）</FieldLabel>
-              <FieldContent>
-                <Input
-                  id="subscription-title"
-                  placeholder="例如：产品更新"
-                  {...form.register('title')}
-                />
-              </FieldContent>
+            <Field class="grid gap-2">
+              <FieldLabel for="subscription-title">订阅名称（可选）</FieldLabel>
+              <Input
+                id="subscription-title"
+                placeholder="例如：产品更新"
+                value={titleInput()}
+                onValueChange={(value) => {
+                  setTitleInput(value)
+                }}
+              />
             </Field>
 
-            <DialogFooter className="mt-2">
+            <DialogFooter class="mt-2">
               <Button type="button" variant="outline" onClick={() => handleDialogChange(false)}>
                 取消
               </Button>
-              <Button type="submit" disabled={addMutation.isPending}>
-                {addMutation.isPending ? '添加中...' : '添加订阅'}
+              <Button type="submit" disabled={addPending()}>
+                {addPending() ? '添加中...' : '添加订阅'}
               </Button>
             </DialogFooter>
           </form>
@@ -271,22 +245,18 @@ function Subscriptions() {
 
 function SubscriptionsSkeleton() {
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <Skeleton className="h-3 w-24 rounded-none" />
-          <Skeleton className="h-7 w-28 rounded-none" />
+    <section class="mx-auto w-full max-w-6xl space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-2">
+          <Skeleton class="h-3 w-24 rounded-none" />
+          <Skeleton class="h-7 w-28 rounded-none" />
         </div>
-        <Skeleton className="h-9 w-28 rounded-full" />
+        <Skeleton class="h-9 w-28 rounded-full" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div
-            // oxlint-disable-next-line react/no-array-index-key -- 静态骨架屏项
-            key={index}
-            className="rounded-2xl border border-border/50 bg-card/70 px-4 pt-4"
-          >
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 6 }).map(() => (
+          <div class="rounded-2xl border border-border/50 bg-card/70 px-4 pt-4">
             <FeedInfoSkeleton />
           </div>
         ))}

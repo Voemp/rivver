@@ -1,8 +1,7 @@
-import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createSignal, Show } from 'solid-js'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton.tsx'
 import { cn } from '@/lib/utils'
@@ -32,154 +31,157 @@ const formatSubscriberCount = (subscriberCount: number | null) => {
 
 const getFeedFallback = (title: string) => {
   const trimmedTitle = title.trim()
-
-  if (!trimmedTitle) {
-    return 'F'
-  }
-
+  if (!trimmedTitle) return 'F'
   return trimmedTitle.slice(0, 1).toUpperCase()
 }
 
-export const FeedInfoCard = ({
-  feed,
-  subscribed = false,
-  onSubscribe,
-  onUnsubscribe,
-  linkToFeed = false,
-}: FeedInfoCardProps) => {
-  const [confirmOpen, setConfirmOpen] = useState(false)
-
-  const description = feed.description?.trim() || feed.url || '暂无简介'
-  const linkLabel = feed.title ? `查看 ${feed.title}` : '查看订阅源'
+export function FeedInfoCard(props: FeedInfoCardProps) {
+  const [confirmOpen, setConfirmOpen] = createSignal(false)
+  const description = () => props.feed.description?.trim() || props.feed.url || '暂无简介'
+  const linkLabel = () => (props.feed.title ? `查看 ${props.feed.title}` : '查看订阅源')
 
   return (
-    <div className="flex items-center gap-4 pb-4">
-      {linkToFeed ? (
-        <Link
-          to="/feed/$id"
-          params={{ id: feed.id }}
-          aria-label={linkLabel}
-          className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
-        >
-          <Avatar className="size-16 ring-1 ring-border/70">
-            <AvatarImage src={feed.image ?? undefined} alt={feed.title} />
-            <AvatarFallback className="text-sm font-semibold">
-              {getFeedFallback(feed.title)}
+    <div class="flex items-center gap-4 pb-4">
+      <Show
+        when={props.linkToFeed}
+        fallback={
+          <Avatar class="size-16 ring-1 ring-border/70">
+            <AvatarImage src={props.feed.image ?? undefined} alt={props.feed.title} />
+            <AvatarFallback class="text-sm font-semibold">
+              {getFeedFallback(props.feed.title)}
             </AvatarFallback>
           </Avatar>
-        </Link>
-      ) : (
-        <Avatar className="size-16 ring-1 ring-border/70">
-          <AvatarImage src={feed.image ?? undefined} alt={feed.title} />
-          <AvatarFallback className="text-sm font-semibold">
-            {getFeedFallback(feed.title)}
-          </AvatarFallback>
-        </Avatar>
-      )}
+        }
+      >
+        <a
+          href={`/feed/${props.feed.id}`}
+          aria-label={linkLabel()}
+          class="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+        >
+          <Avatar class="size-16 ring-1 ring-border/70">
+            <AvatarImage src={props.feed.image ?? undefined} alt={props.feed.title} />
+            <AvatarFallback class="text-sm font-semibold">
+              {getFeedFallback(props.feed.title)}
+            </AvatarFallback>
+          </Avatar>
+        </a>
+      </Show>
 
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="space-y-1">
-          {linkToFeed ? (
-            <Link
-              to="/feed/$id"
-              params={{ id: feed.id }}
-              aria-label={linkLabel}
-              className={cn(
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="space-y-1">
+          <Show
+            when={props.linkToFeed}
+            fallback={
+              <>
+                <div class="flex items-center gap-2">
+                  <p class="truncate text-sm font-semibold text-foreground">
+                    {props.feed.title || '未命名订阅源'}
+                  </p>
+                  <span class="inline-flex shrink-0 items-center rounded-full border border-border/70 bg-muted/55 px-2 py-0.5 text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                    {contentTypeLabels[props.feed.contentType]}
+                  </span>
+                </div>
+                <p class="truncate text-xs leading-5 text-muted-foreground">{description()}</p>
+              </>
+            }
+          >
+            <a
+              href={`/feed/${props.feed.id}`}
+              aria-label={linkLabel()}
+              class={cn(
                 'group block rounded-md transition-colors outline-none',
                 'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2',
               )}
             >
-              <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-semibold text-foreground group-hover:underline">
-                  {feed.title || '未命名订阅源'}
+              <div class="flex items-center gap-2">
+                <p class="truncate text-sm font-semibold text-foreground group-hover:underline">
+                  {props.feed.title || '未命名订阅源'}
                 </p>
-                <span className="inline-flex shrink-0 items-center rounded-full border border-border/70 bg-muted/55 px-2 py-0.5 text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                  {contentTypeLabels[feed.contentType]}
+                <span class="inline-flex shrink-0 items-center rounded-full border border-border/70 bg-muted/55 px-2 py-0.5 text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                  {contentTypeLabels[props.feed.contentType]}
                 </span>
               </div>
-              <p className="truncate text-xs leading-5 text-muted-foreground">{description}</p>
-            </Link>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {feed.title || '未命名订阅源'}
-                </p>
-                <span className="inline-flex shrink-0 items-center rounded-full border border-border/70 bg-muted/55 px-2 py-0.5 text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                  {contentTypeLabels[feed.contentType]}
-                </span>
-              </div>
-              <p className="truncate text-xs leading-5 text-muted-foreground">{description}</p>
-            </>
-          )}
+              <p class="truncate text-xs leading-5 text-muted-foreground">{description()}</p>
+            </a>
+          </Show>
         </div>
 
-        {subscribed ? (
-          <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <Show
+          when={props.subscribed}
+          fallback={
+            <button
+              type="button"
+              class={buttonVariants({ size: 'sm', className: 'w-full' })}
+              onClick={() => props.onSubscribe()}
+            >
+              {`订阅 ${formatSubscriberCount(props.feed.subscriberCount)}`}
+            </button>
+          }
+        >
+          <Popover
+            open={confirmOpen()}
+            onOpenChange={(open) => {
+              setConfirmOpen(open)
+            }}
+          >
             <PopoverTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full border-transparent bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                >
-                  已订阅
-                </Button>
-              }
-            />
-            <PopoverContent align="end" className="w-72 rounded-2xl p-4">
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-foreground">确认取消订阅？</p>
-                  <p className="text-xs leading-5 text-muted-foreground">
+              class={buttonVariants({
+                variant: 'outline',
+                size: 'sm',
+                className:
+                  'w-full border-transparent bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+              })}
+            >
+              已订阅
+            </PopoverTrigger>
+            <PopoverContent align="end" class="w-72 rounded-2xl p-4">
+              <div class="space-y-3">
+                <div class="space-y-1">
+                  <p class="text-sm font-semibold text-foreground">确认取消订阅？</p>
+                  <p class="text-xs leading-5 text-muted-foreground">
                     取消后，这个订阅源会从你的订阅列表里移除。
                   </p>
                 </div>
 
-                <div className="flex items-center justify-end gap-2">
-                  <Button
+                <div class="flex items-center justify-end gap-2">
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    class={buttonVariants({ variant: 'ghost', size: 'sm' })}
                     onClick={() => setConfirmOpen(false)}
                   >
                     先保留
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
+                    class={buttonVariants({ variant: 'outline', size: 'sm' })}
                     onClick={() => {
                       setConfirmOpen(false)
-                      onUnsubscribe()
+                      props.onUnsubscribe()
                     }}
                   >
                     取消订阅
-                  </Button>
+                  </button>
                 </div>
               </div>
             </PopoverContent>
           </Popover>
-        ) : (
-          <Button type="button" size="sm" className="w-full" onClick={onSubscribe}>
-            {`订阅 ${formatSubscriberCount(feed.subscriberCount)}`}
-          </Button>
-        )}
+        </Show>
       </div>
     </div>
   )
 }
 
-export const FeedInfoSkeleton = () => (
-  <div className="flex items-center gap-4 pb-4">
-    <Skeleton className="size-16 rounded-full" />
-    <div className="min-w-0 flex-1 space-y-2">
-      <div className="space-y-1">
-        <Skeleton className="h-4 w-3/4 rounded-none" />
-        <Skeleton className="h-3 w-full rounded-none" />
+export function FeedInfoSkeleton() {
+  return (
+    <div class="flex items-center gap-4 pb-4">
+      <Skeleton class="size-16 rounded-full" />
+      <div class="min-w-0 flex-1 space-y-2">
+        <div class="space-y-1">
+          <Skeleton class="h-4 w-3/4 rounded-none" />
+          <Skeleton class="h-3 w-full rounded-none" />
+        </div>
+        <Skeleton class="h-8 w-full" />
       </div>
-      <Skeleton className="h-8 w-full" />
     </div>
-  </div>
-)
+  )
+}

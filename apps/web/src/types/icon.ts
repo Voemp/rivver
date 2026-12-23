@@ -1,7 +1,4 @@
-import type { LucideIcon } from 'lucide-react'
+import type { LucideIcon } from '@lucide/solid'
+import type { Component } from 'solid-js'
 
-import * as React from 'react'
-
-export type IconType =
-  | LucideIcon
-  | React.ComponentType<React.SVGProps<SVGSVGElement> & { size?: string | number }>
+export type IconType = LucideIcon | Component<{ class?: string }>
