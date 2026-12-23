@@ -141,7 +141,7 @@ Rivver 的重点不是单纯“展示 RSS”，而是把 RSS 内容做成可推�
 ### 工程化
 
 - Turborepo
-- TypeScript
+- tsrs 7.1（TypeScript 7.1 的 Rust 编译器，同时提供 `tsrs-lint`）
 
 ## 目录结构
 

@@ -73,7 +73,7 @@ bun run db:push / db:pull / db:studio    # drizzle-kit
 cd apps/web && bun run dev               # vite
 ```
 
-Type checking is covered by `oxlint` with `typeAware`/`typeCheck`, which already catches most type issues across the workspace.
+Type checking is covered by `oxlint` with `typeAware`/`typeCheck` (backed by `tsrs-lint`), which already catches most type issues across the workspace. Full-project checks can run `bun x tsrs -p <tsconfig> --noEmit` (or `bun x tsrs -b apps/web/tsconfig.json --noEmit`).
 
 OpenAPI/Swagger UI is served at `/openapi` when the server runs.
 
@@ -89,7 +89,7 @@ OpenAPI/Swagger UI is served at `/openapi` when the server runs.
 
 ## Lint conventions (oxlint)
 
-`bun run lint` runs oxlint with `typeAware`/`typeCheck` (tsgolint), so most TypeScript errors surface as lint diagnostics. The codebase is lint-clean — a passing run is exit 0 with **zero warnings**; treat a new warning as a failure and fix it, don't leave it behind.
+`bun run lint` runs oxlint with `typeAware`/`typeCheck` (`tsrs-lint`), so most TypeScript errors surface as lint diagnostics. The codebase is lint-clean — a passing run is exit 0 with **zero warnings**; treat a new warning as a failure and fix it, don't leave it behind.
 
 ### Suppressing rules
 
