@@ -5,6 +5,7 @@ await Bun.build({
   compile: {
     outfile: './dist/rivver-server',
     aot: true,
+    trim: true,
     autoloadDotenv: true,
   },
   target: 'bun',
